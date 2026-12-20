@@ -17,21 +17,26 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuRemoteProcess
 import java.io.File
+import java.lang.reflect.Method
 import java.util.concurrent.TimeUnit
 
 /**
  * Runs privileged shell commands with the best backend available, in order:
- *   1. Shizuku (shell UID 2000 or root UID 0 if started via root)
- *   2. Root (`su` via stdin, compatible with Magisk, KernelSU, APatch, SuperSU)
- *   3. Unavailable (graceful degradation)
+ *   1. Shizuku direct process (`Shizuku.newProcess` -> <50ms, zero UserService startup,
+ *      immune to MIUI/ColorOS/OneUI UserService binding failures)
+ *   2. Shizuku warm UserService fallback (`.daemon(true)`)
+ *   3. Root (`su` via stdin + `-c` fallback for Magisk, KernelSU, APatch)
+ *   4. Permanent `WRITE_SECURE_SETTINGS` fallback for Location / Battery Saver
  */
 object PrivilegedShell {
 
     private const val TAG = "PrivilegedShell"
-    private const val BG_TIMEOUT_SEC = 5L
-    private const val SHIZUKU_BIND_TIMEOUT_MS = 3_000L
+    private const val BG_TIMEOUT_SEC = 7L
+    private const val SHIZUKU_BIND_TIMEOUT_MS = 5_000L
     private const val INTERACTIVE_ROOT_TIMEOUT_SEC = 20L
+    private const val FULL_PATH = "/system/bin:/system/xbin:/vendor/bin:/product/bin:/sbin"
 
     private val ROOT_CANDIDATES = arrayOf(
         "su",
@@ -48,6 +53,28 @@ object PrivilegedShell {
         "/data/local/bin/su",
     )
 
+    private val CORE_EXEC_CANDIDATES = arrayOf(
+        "su",
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/su/bin/su",
+        "/debug_ramdisk/su",
+    )
+
+    private val shizukuNewProcessMethod: Method? by lazy {
+        runCatching {
+            Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java,
+            ).apply { isAccessible = true }
+        }.onFailure {
+            Log.w(TAG, "Shizuku.newProcess reflection unavailable: ${it.message}")
+        }.getOrNull()
+    }
+
     sealed class Result {
         data class Ok(val out: String, val via: String) : Result()
         object Unavailable : Result()
@@ -59,56 +86,101 @@ object PrivilegedShell {
         val detail: String,
     )
 
+    @Volatile
+    var lastDiagnostic: String = "Belum ada eksekusi"
+        private set
+
     @Suppress("UNUSED_PARAMETER")
     suspend fun run(context: Context, prefs: Prefs, cmd: String): Result {
+        val errors = mutableListOf<String>()
+
         if (prefs.useShizuku) {
-            runCatching { runViaShizuku(cmd) }
-                .getOrNull()
-                ?.let { return Result.Ok(it, "shizuku") }
+            if (isShizukuReady()) {
+                val shizukuUid = getShizukuUid()
+                // 1. Primary: direct Shizuku.newProcess (<50ms, works on all OEMs)
+                val direct = runViaShizukuNewProcess(cmd, BG_TIMEOUT_SEC)
+                if (direct.granted) {
+                    lastDiagnostic = "OK via shizuku-proc (uid=$shizukuUid): ${direct.detail.take(120)}"
+                    return Result.Ok(direct.detail, if (shizukuUid == 0) "shizuku-root" else "shizuku")
+                }
+                errors += "shizuku-proc: ${direct.detail}"
+
+                // 2. Fallback: warm Shizuku UserService
+                val svcRes = runViaShizukuUserService(cmd)
+                if (svcRes.granted) {
+                    lastDiagnostic = "OK via shizuku-svc (uid=$shizukuUid): ${svcRes.detail.take(120)}"
+                    return Result.Ok(svcRes.detail, if (shizukuUid == 0) "shizuku-root" else "shizuku")
+                }
+                errors += "shizuku-svc: ${svcRes.detail}"
+            } else {
+                errors += if (isShizukuBinderAlive()) "Shizuku belum diberi izin" else "Shizuku tidak berjalan"
+            }
         }
+
         if (prefs.attemptRootData) {
             val rootRes = execRootDetailed(cmd, BG_TIMEOUT_SEC)
             if (rootRes.granted) {
                 prefs.rootVerified = true
+                lastDiagnostic = "OK via root (${rootRes.suBinary}): ${rootRes.detail.take(120)}"
                 return Result.Ok(rootRes.detail, "root")
             }
+            errors += "root(${rootRes.suBinary}): ${rootRes.detail}"
         }
+
+        lastDiagnostic = errors.joinToString(" | ").ifBlank { "Tidak ada backend aktif" }
+        Log.w(TAG, "PrivilegedShell unavailable: $lastDiagnostic")
         return Result.Unavailable
     }
 
-    // ---- Fast native `cmd`-first helpers (~0.5s total vs ~15s for chained settings/svc) ----
+    // ---- Reliable & fast Android 7-16 shell commands -------------------------
+    // Uses `;` (not `||`) between `cmd` and `settings`/`svc` because Android's `cmd`
+    // tool can exit 0 on OEM ROMs even when it prints a warning or ignores a flag.
 
     private const val CMD_AIRPLANE_OFF =
-        "(cmd connectivity airplane-mode disable 2>/dev/null || settings put global airplane_mode_on 0 2>/dev/null)"
+        "cmd connectivity airplane-mode disable 2>/dev/null; " +
+            "settings put global airplane_mode_on 0 2>/dev/null"
 
     private const val CMD_POWER_WAKE =
-        "(cmd power set-mode 0 2>/dev/null || settings put global low_power 0 2>/dev/null)"
+        "cmd power set-mode 0 2>/dev/null; " +
+            "settings put global low_power 0 2>/dev/null"
 
     private const val CMD_LOCATION_ON =
-        "(cmd location set-location-enabled true --user 0 2>/dev/null " +
-            "|| cmd location set-location-enabled true 2>/dev/null " +
-            "|| settings put secure location_mode 3 2>/dev/null)"
+        "cmd location set-location-enabled true --user 0 2>/dev/null; " +
+            "cmd location set-location-enabled true 2>/dev/null; " +
+            "settings put secure location_mode 3 2>/dev/null"
 
     private const val CMD_LOCATION_OFF =
-        "(cmd location set-location-enabled false --user 0 2>/dev/null " +
-            "|| cmd location set-location-enabled false 2>/dev/null " +
-            "|| settings put secure location_mode 0 2>/dev/null)"
+        "cmd location set-location-enabled false --user 0 2>/dev/null; " +
+            "cmd location set-location-enabled false 2>/dev/null; " +
+            "settings put secure location_mode 0 2>/dev/null"
 
     private const val CMD_DATA_ON =
-        "(cmd phone data enable 2>/dev/null || svc data enable 2>/dev/null || settings put global mobile_data 1 2>/dev/null)"
+        "cmd phone data enable 2>/dev/null; " +
+            "svc data enable 2>/dev/null; " +
+            "settings put global mobile_data 1 2>/dev/null"
 
     private const val CMD_DATA_OFF =
-        "(cmd phone data disable 2>/dev/null || svc data disable 2>/dev/null || settings put global mobile_data 0 2>/dev/null)"
+        "cmd phone data disable 2>/dev/null; " +
+            "svc data disable 2>/dev/null; " +
+            "settings put global mobile_data 0 2>/dev/null"
 
     private const val CMD_WIFI_ON =
-        "(cmd wifi set-wifi-enabled enabled 2>/dev/null || svc wifi enable 2>/dev/null || settings put global wifi_on 1 2>/dev/null)"
+        "cmd wifi set-wifi-enabled enabled 2>/dev/null; " +
+            "svc wifi enable 2>/dev/null; " +
+            "settings put global wifi_on 1 2>/dev/null"
 
     private const val CMD_WIFI_OFF =
-        "(cmd wifi set-wifi-enabled disabled 2>/dev/null || svc wifi disable 2>/dev/null || settings put global wifi_on 0 2>/dev/null)"
+        "cmd wifi set-wifi-enabled disabled 2>/dev/null; " +
+            "svc wifi disable 2>/dev/null; " +
+            "settings put global wifi_on 0 2>/dev/null"
 
     fun hasWriteSecureSettings(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) ==
             PackageManager.PERMISSION_GRANTED
+
+    fun isAirplaneModeOn(context: Context): Boolean = runCatching {
+        Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+    }.getOrDefault(false)
 
     /**
      * Permanent fallback that survives Wi-Fi OFF, Shizuku stopping, AND reboot
@@ -129,7 +201,11 @@ object PrivilegedShell {
                     Settings.Secure.LOCATION_MODE_HIGH_ACCURACY,
                 )
             }
-            Locator.isLocationEnabled(context)
+            val enabled = Locator.isLocationEnabled(context)
+            if (enabled) {
+                lastDiagnostic = "OK via secure_settings (GPS=ON)"
+            }
+            enabled
         }.getOrDefault(false)
     }
 
@@ -145,11 +221,6 @@ object PrivilegedShell {
     suspend fun disableWifi(context: Context, prefs: Prefs) =
         run(context, prefs, "$CMD_WIFI_OFF; true")
 
-    /**
-     * Enables all requested radios using fast native `cmd` binaries (<0.5s total)
-     * in ONE single Shizuku/root shell invocation, with permanent WRITE_SECURE_SETTINGS
-     * fallback if Shizuku died after Wi-Fi turned off.
-     */
     suspend fun prepareRadiosBatch(context: Context, prefs: Prefs): Result {
         val steps = buildList {
             if (prefs.autoEnableData || prefs.autoEnableLocation || prefs.autoEnableWifi) {
@@ -163,18 +234,19 @@ object PrivilegedShell {
         }
         if (steps.size <= 1) return Result.Unavailable
         val shellRes = run(context, prefs, steps.joinToString("; "))
-        if (shellRes is Result.Ok) return shellRes
+        if (shellRes is Result.Ok) {
+            // Double-check with direct secure settings if GPS still didn't flip ON
+            if (prefs.autoEnableLocation && !Locator.isLocationEnabled(context)) {
+                tryDirectSecureSettingsLocationOn(context)
+            }
+            return shellRes
+        }
         if (prefs.autoEnableLocation && tryDirectSecureSettingsLocationOn(context)) {
             return Result.Ok("location_mode=3", "secure_settings")
         }
         return Result.Unavailable
     }
 
-    /**
-     * Full emergency wake-up: turns OFF Airplane Mode & Battery Saver, turns ON
-     * GPS + Mobile Data + Wi-Fi, and grants WRITE_SECURE_SETTINGS + background location
-     * in one fast shell invocation.
-     */
     suspend fun wakeAllRadiosAndGrant(context: Context, prefs: Prefs): Result {
         val pkg = context.packageName
         val steps = listOf(
@@ -193,49 +265,48 @@ object PrivilegedShell {
             "true",
         )
         val shellRes = run(context, prefs, steps.joinToString("; "))
-        if (shellRes is Result.Ok) return shellRes
+        if (shellRes is Result.Ok) {
+            if (!Locator.isLocationEnabled(context)) {
+                tryDirectSecureSettingsLocationOn(context)
+            }
+            return shellRes
+        }
         if (tryDirectSecureSettingsLocationOn(context)) {
             return Result.Ok("location_mode=3", "secure_settings")
         }
         return Result.Unavailable
     }
 
-    /**
-     * Turns Airplane Mode OFF via root/Shizuku across Android 7 through Android 16.
-     */
     suspend fun disableAirplaneMode(context: Context, prefs: Prefs) =
         run(context, prefs, "$CMD_AIRPLANE_OFF; true")
 
-    /**
-     * Enables high-accuracy location across Android 7 through Android 16.
-     */
     suspend fun enableHighAccuracyLocation(context: Context, prefs: Prefs): Result {
         val shellRes = run(context, prefs, "$CMD_POWER_WAKE; $CMD_LOCATION_ON; true")
-        if (shellRes is Result.Ok) return shellRes
+        if (shellRes is Result.Ok) {
+            if (!Locator.isLocationEnabled(context)) {
+                tryDirectSecureSettingsLocationOn(context)
+            }
+            return shellRes
+        }
         if (tryDirectSecureSettingsLocationOn(context)) {
             return Result.Ok("location_mode=3", "secure_settings")
         }
         return Result.Unavailable
     }
 
-    /**
-     * Disables location services via root/Shizuku.
-     */
     suspend fun disableLocation(context: Context, prefs: Prefs) =
         run(context, prefs, "$CMD_LOCATION_OFF; true")
 
-    /**
-     * Interactive root check + authorization helper with detailed error diagnostics
-     * for Magisk, KernelSU, and APatch.
-     */
     suspend fun testRootAccessDetailed(prefs: Prefs): RootDiagnostic {
         val diag = execRootDetailed("id", INTERACTIVE_ROOT_TIMEOUT_SEC)
         val isUid0 = diag.granted && diag.detail.contains("uid=0")
         prefs.rootVerified = isUid0
         return if (isUid0) {
+            lastDiagnostic = "Root OK (${diag.suBinary}): ${diag.detail}"
             RootDiagnostic(true, diag.suBinary, diag.detail)
         } else {
             val reason = if (diag.detail.isBlank()) "Izin ditolak atau biner su tidak ditemukan" else diag.detail
+            lastDiagnostic = "Root gagal (${diag.suBinary}): $reason"
             RootDiagnostic(false, diag.suBinary, reason)
         }
     }
@@ -286,6 +357,8 @@ object PrivilegedShell {
         .replace("$", "\\$")
         .replace("`", "\\`")
 
+    fun isShizukuBinderAlive(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+
     fun isShizukuReady(): Boolean = try {
         Shizuku.pingBinder() &&
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
@@ -293,10 +366,64 @@ object PrivilegedShell {
         false
     }
 
+    fun getShizukuUid(): Int = runCatching {
+        if (Shizuku.pingBinder()) Shizuku.getUid() else -1
+    }.getOrDefault(-1)
+
     fun isRootBinaryPresent(): Boolean =
         ROOT_CANDIDATES.drop(1).any { runCatching { File(it).exists() }.getOrDefault(false) }
 
-    // ---- Shizuku ------------------------------------------------------------
+    // ---- Shizuku Engine 1: Direct Shizuku.newProcess (<50ms, zero UserService) ----
+
+    private suspend fun runViaShizukuNewProcess(cmd: String, timeoutSec: Long): RootDiagnostic =
+        withContext(Dispatchers.IO) {
+            val method = shizukuNewProcessMethod
+                ?: return@withContext RootDiagnostic(false, "shizuku-proc", "Metode newProcess tidak tersedia")
+            var proc: ShizukuRemoteProcess? = null
+            try {
+                val wrapped = "export PATH=$FULL_PATH:\$PATH; $cmd"
+                proc = method.invoke(null, arrayOf("sh", "-c", wrapped), null, null) as? ShizukuRemoteProcess
+                    ?: return@withContext RootDiagnostic(false, "shizuku-proc", "newProcess mengembalikan null")
+
+                val p = proc
+                val outBuf = StringBuilder()
+                val errBuf = StringBuilder()
+                val outReader = Thread {
+                    runCatching { p.inputStream.bufferedReader().use { outBuf.append(it.readText().trim()) } }
+                }
+                val errReader = Thread {
+                    runCatching { p.errorStream.bufferedReader().use { errBuf.append(it.readText().trim()) } }
+                }
+                outReader.start()
+                errReader.start()
+
+                val finished = p.waitForTimeout(timeoutSec, TimeUnit.SECONDS)
+                if (!finished) {
+                    runCatching { p.destroy() }
+                    return@withContext RootDiagnostic(false, "shizuku-proc", "Timeout ${timeoutSec}d")
+                }
+                outReader.join(1_000L)
+                errReader.join(1_000L)
+
+                val code = p.exitValue()
+                val combined = listOf(outBuf.toString(), errBuf.toString())
+                    .filter { it.isNotBlank() }
+                    .joinToString("\n")
+                if (code == 0) {
+                    RootDiagnostic(true, "shizuku-proc", combined)
+                } else {
+                    RootDiagnostic(false, "shizuku-proc", combined.ifBlank { "Exit code $code" })
+                }
+            } catch (e: Throwable) {
+                val cause = e.cause ?: e
+                Log.w(TAG, "Shizuku.newProcess failed: ${cause.message}")
+                RootDiagnostic(false, "shizuku-proc", cause.message ?: cause.javaClass.simpleName)
+            } finally {
+                runCatching { proc?.destroy() }
+            }
+        }
+
+    // ---- Shizuku Engine 2: Warm UserService fallback ------------------------
 
     private val userServiceArgs: Shizuku.UserServiceArgs
         get() = Shizuku.UserServiceArgs(
@@ -304,13 +431,13 @@ object PrivilegedShell {
                 BuildConfig.APPLICATION_ID,
                 ShizukuShellService::class.java.name
             )
-        ).daemon(false)
+        ).daemon(true)
             .processNameSuffix("shell")
             .debuggable(BuildConfig.DEBUG)
-            .version(4)
+            .version(5)
 
-    private suspend fun runViaShizuku(cmd: String): String? {
-        if (!isShizukuReady()) return null
+    private suspend fun runViaShizukuUserService(cmd: String): RootDiagnostic {
+        if (!isShizukuReady()) return RootDiagnostic(false, "shizuku-svc", "Shizuku belum siap")
 
         val args = userServiceArgs
         val bound = CompletableDeferred<IShellService?>()
@@ -330,18 +457,24 @@ object PrivilegedShell {
 
         return try {
             withContext(Dispatchers.Main) { Shizuku.bindUserService(args, conn) }
-            val svc = withTimeoutOrNull(SHIZUKU_BIND_TIMEOUT_MS) { bound.await() } ?: return null
+            val svc = withTimeoutOrNull(SHIZUKU_BIND_TIMEOUT_MS) { bound.await() }
+                ?: return RootDiagnostic(false, "shizuku-svc", "Bind UserService timeout (${SHIZUKU_BIND_TIMEOUT_MS}ms)")
             val raw = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(BG_TIMEOUT_SEC * 1000L) { svc.exec(cmd) }
-            } ?: return null
-            parseExitPayload(raw)
+            } ?: return RootDiagnostic(false, "shizuku-svc", "Exec timeout (${BG_TIMEOUT_SEC}d)")
+            val parsed = parseExitPayload(raw)
+            if (parsed != null) {
+                RootDiagnostic(true, "shizuku-svc", parsed)
+            } else {
+                RootDiagnostic(false, "shizuku-svc", raw.take(160))
+            }
         } catch (e: Throwable) {
-            Log.w(TAG, "Shizuku exec failed: ${e.message}")
-            null
+            Log.w(TAG, "Shizuku UserService failed: ${e.message}")
+            RootDiagnostic(false, "shizuku-svc", e.message ?: "UserService error")
         } finally {
             runCatching {
                 withContext(Dispatchers.Main) {
-                    Shizuku.unbindUserService(args, conn, true)
+                    Shizuku.unbindUserService(args, conn, false)
                 }
             }
         }
@@ -359,21 +492,10 @@ object PrivilegedShell {
         }
     }
 
-    // ---- Root (Magisk / KernelSU / APatch via stdin, deadlock-free) ---------
-
-    private val CORE_EXEC_CANDIDATES = arrayOf(
-        "su",
-        "/system/bin/su",
-        "/system/xbin/su",
-        "/sbin/su",
-        "/su/bin/su",
-        "/debug_ramdisk/su",
-    )
+    // ---- Root (Magisk / KernelSU / APatch via stdin + `-c` fallback) --------
 
     private suspend fun execRootDetailed(cmd: String, timeoutSec: Long): RootDiagnostic =
         withContext(Dispatchers.IO) {
-            // Try core paths directly without File.exists() so KernelSU sucompat /
-            // SELinux stat-hiding cannot mask an executable su binary.
             val candidates = buildList {
                 addAll(CORE_EXEC_CANDIDATES)
                 for (path in ROOT_CANDIDATES) {
@@ -393,7 +515,6 @@ object PrivilegedShell {
                 val res = runSingleSuBinary(bin, cmd, timeoutSec)
                 if (res.granted) return@withContext res
                 lastErr = res.detail
-                // If su executed and explicitly denied permission (not ENOENT), stop retrying other paths
                 if (!lastErr.contains("No such file", ignoreCase = true) &&
                     !lastErr.contains("error=2", ignoreCase = true)
                 ) {
@@ -403,11 +524,6 @@ object PrivilegedShell {
             RootDiagnostic(false, lastBin, lastErr)
         }
 
-    /**
-     * Pipes the command via stdin into `su` (universal libsu pattern for Magisk,
-     * KernelSU, APatch) and falls back to `su -c` if stdin returns an unexpected
-     * non-permission error. Reads stdout/stderr concurrently to avoid deadlocks.
-     */
     private suspend fun runSingleSuBinary(
         suBin: String,
         cmd: String,
@@ -415,7 +531,7 @@ object PrivilegedShell {
     ): RootDiagnostic {
         val stdinRes = execProcess(
             cmdArgs = listOf(suBin),
-            stdinScript = "export PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:/sbin:\$PATH\n$cmd\nexit $?\n",
+            stdinScript = "export PATH=$FULL_PATH:\$PATH\n$cmd\nexit $?\n",
             suBin = suBin,
             timeoutSec = timeoutSec,
         )
@@ -426,7 +542,7 @@ object PrivilegedShell {
         val isDenied = err.contains("denied", ignoreCase = true) || err.contains("ditolak", ignoreCase = true)
         val isTimeout = err.contains("Timeout", ignoreCase = true)
         if (!isEnoent && !isDenied && !isTimeout) {
-            val wrapped = "export PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:/sbin:\$PATH; $cmd"
+            val wrapped = "export PATH=$FULL_PATH:\$PATH; $cmd"
             val dashCRes = execProcess(
                 cmdArgs = listOf(suBin, "-c", wrapped),
                 stdinScript = null,
@@ -470,7 +586,7 @@ object PrivilegedShell {
                 return@coroutineScope RootDiagnostic(
                     false,
                     suBin,
-                    "Timeout ${timeoutSec}d (cek pop-up izin Magisk / daftar Superuser di KernelSU/APatch)",
+                    "Timeout ${timeoutSec}d (cek izin di Magisk / KernelSU / APatch)",
                 )
             }
 

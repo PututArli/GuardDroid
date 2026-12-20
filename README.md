@@ -123,10 +123,10 @@ Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
 
 ## 1. Cara Instalasi APK di HP
 
-File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.8.1.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.8.1.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.9.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.9.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
 
 ### Opsi A: Instal Langsung di HP
-1. Unduh file `GuardDroid-v1.8.1.apk` dari halaman Releases (atau salin ke penyimpanan HP).
+1. Unduh file `GuardDroid-v1.9.apk` dari halaman Releases (atau salin ke penyimpanan HP).
 2. Buka file tersebut melalui File Manager di HP.
 3. Jika diminta, aktifkan izin **Instal aplikasi tidak dikenal (Install unknown apps)** untuk File Manager, lalu ketuk **Instal**.
 4. Jika Google Play Protect menampilkan peringatan aplikasi tidak dikenal, ketuk **Detail selengkapnya > Tetap instal**.
@@ -135,7 +135,7 @@ File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases Guar
 Instalasi lewat ADB secara otomatis menghindari blokir *Restricted Settings* pada Android 13 ke atas.
 
 ```powershell
-adb install -r "dist\GuardDroid-v1.8.1.apk"
+adb install -r "dist\GuardDroid-v1.9.apk"
 ```
 
 ---

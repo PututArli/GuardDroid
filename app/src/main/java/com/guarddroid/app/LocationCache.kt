@@ -7,9 +7,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Persists the most recent valid GPS/network fix locally so GuardDroid can always
- * report a last-known location even when live GPS is unavailable indoors or
- * right before shutdown.
+ * Persists the most recent valid GPS/network fix locally (fed continuously by
+ * WatchdogService's zero-battery PASSIVE_PROVIDER listener, MainActivity launch,
+ * and live LOCATE fixes) so GuardDroid always has a detailed last-known location
+ * even when live GPS is turned off or blocked indoors.
  */
 object LocationCache {
 
@@ -29,6 +30,8 @@ object LocationCache {
     )
 
     fun save(context: Context, loc: Location, address: String? = null) {
+        if (!loc.latitude.isFinite() || !loc.longitude.isFinite()) return
+        if (loc.latitude == 0.0 && loc.longitude == 0.0) return
         val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val edit = sp.edit()
             .putString(KEY_LAT, loc.latitude.toString())
@@ -51,15 +54,32 @@ object LocationCache {
         return CachedFix(lat, lon, acc, time, addr)
     }
 
+    fun ageLabel(timeMs: Long): String {
+        if (timeMs <= 0L) return "waktu tidak diketahui"
+        val diffSec = ((System.currentTimeMillis() - timeMs) / 1000L).coerceAtLeast(0L)
+        return when {
+            diffSec < 60L -> "baru saja"
+            diffSec < 3600L -> "${diffSec / 60L} mnt lalu"
+            diffSec < 86400L -> "${diffSec / 3600L} jam lalu"
+            else -> "${diffSec / 86400L} hari lalu"
+        }
+    }
+
     fun formatFallback(context: Context): String? {
         val fix = get(context) ?: return null
         val whenStr = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date(fix.timeMs))
+        val age = ageLabel(fix.timeMs)
+        val coord = GeoParser.Coord(fix.lat, fix.lon)
         val link = "https://maps.google.com/?q=${fix.lat},${fix.lon}"
+        val dirLink = GeoParser.googleDirectionsUrl(coord)
+        val coordStr = String.format(Locale.US, "%.6f, %.6f", fix.lat, fix.lon)
         return buildString {
-            append("Lokasi terakhir tercatat ($whenStr):\n")
-            append(link)
-            if (fix.accuracyM >= 0) append("\nAkurasi +/-${fix.accuracyM}m")
-            if (fix.address.isNotBlank()) append("\n${fix.address}")
+            append("[Lokasi Terakhir Tersimpan - $age]\n")
+            append("Peta: ").append(link)
+            append("\nArah: ").append(dirLink)
+            append("\nKoordinat: ").append(coordStr)
+            if (fix.accuracyM >= 0) append(" (+/-${fix.accuracyM}m | $whenStr)")
+            if (fix.address.isNotBlank()) append("\nAlamat: ").append(fix.address)
         }
     }
 }

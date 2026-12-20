@@ -1,5 +1,6 @@
 package com.guarddroid.app
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,8 +11,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Telephony
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -38,7 +44,18 @@ class WatchdogService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var dynamicReceiverRegistered = false
+    private var passiveLocationRegistered = false
     @Volatile private var lastAntiAirplaneAt = 0L
+
+    private val passiveLocationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            LocationCache.save(this@WatchdogService, location)
+        }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+    }
 
     private val dynamicReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -66,6 +83,12 @@ class WatchdogService : Service() {
         isRunning = true
         promoteForeground()
         registerDynamicReceivers()
+        registerPassiveLocationCache()
+        scope.launch {
+            Locator.lastKnownAny(this@WatchdogService)?.let {
+                LocationCache.save(this@WatchdogService, it)
+            }
+        }
         Log.i(TAG, "WatchdogService active")
     }
 
@@ -91,8 +114,37 @@ class WatchdogService : Service() {
             runCatching { unregisterReceiver(dynamicReceiver) }
             dynamicReceiverRegistered = false
         }
+        if (passiveLocationRegistered) {
+            runCatching {
+                getSystemService(LocationManager::class.java)?.removeUpdates(passiveLocationListener)
+            }
+            passiveLocationRegistered = false
+        }
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * Zero-battery passive location listener: quietly caches fixes obtained by ANY
+     * other app on the phone so LocationCache always has a recent fallback coordinate
+     * even if a thief turns GPS OFF before an SMS arrives.
+     */
+    @SuppressLint("MissingPermission")
+    private fun registerPassiveLocationCache() {
+        if (passiveLocationRegistered || !Locator.hasPermission(this)) return
+        val lm = getSystemService(LocationManager::class.java) ?: return
+        runCatching {
+            if (lm.allProviders.contains(LocationManager.PASSIVE_PROVIDER)) {
+                lm.requestLocationUpdates(
+                    LocationManager.PASSIVE_PROVIDER,
+                    60_000L,
+                    25f,
+                    passiveLocationListener,
+                    Looper.getMainLooper(),
+                )
+                passiveLocationRegistered = true
+            }
+        }
     }
 
     private fun promoteForeground() {

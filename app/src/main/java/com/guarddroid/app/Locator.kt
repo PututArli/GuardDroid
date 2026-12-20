@@ -71,9 +71,9 @@ object Locator {
     @SuppressLint("MissingPermission")
     suspend fun current(context: Context, requireFreshAfterMs: Long = 0L): Location? {
         if (!hasPermission(context)) return null
-        // If system Location is still OFF, don't burn 23s waiting on dead GPS; return last-known fast!
+        // If system Location is still OFF, don't burn 7s waiting on dead GPS; pull Fused + Platform last-known fast!
         if (!isLocationEnabled(context)) {
-            return platformLastKnown(context)
+            return lastKnownAny(context)
         }
         val client = runCatching {
             LocationServices.getFusedLocationProviderClient(context)
@@ -190,6 +190,32 @@ object Locator {
         return platformLastKnown(context)
     }
 
+    /**
+     * Queries BOTH Google Fused `lastLocation` and Android `LocationManager` across
+     * all providers (including passive) and returns the newest available fix.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun lastKnownAny(context: Context): Location? {
+        if (!hasPermission(context)) return null
+        val fusedLast = runCatching {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) {
+                suspendCancellableCoroutine<Location?> { cont ->
+                    client.lastLocation
+                        .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
+                        .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+                }
+            }
+        }.getOrNull()
+        val platform = platformLastKnown(context)
+        return when {
+            fusedLast == null -> platform
+            platform == null -> fusedLast
+            fusedLast.time >= platform.time -> fusedLast
+            else -> platform
+        }
+    }
+
     /** Fast, non-suspending last-known location lookup (safe for ACTION_SHUTDOWN). */
     fun fastLastKnown(context: Context): Location? {
         if (!hasPermission(context)) return null
@@ -199,7 +225,7 @@ object Locator {
     @SuppressLint("MissingPermission")
     private fun platformLastKnown(context: Context): Location? {
         val lm = context.getSystemService(LocationManager::class.java) ?: return null
-        val providers = runCatching { lm.getProviders(true) }.getOrNull().orEmpty()
+        val providers = runCatching { lm.allProviders }.getOrNull().orEmpty()
         var best: Location? = null
         for (p in providers) {
             val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue

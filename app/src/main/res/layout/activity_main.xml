@@ -487,6 +487,59 @@
                             android:background="@color/guarddroid_divider" />
 
                         <LinearLayout
+                            android:id="@+id/rowCachedLocation"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="12dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="Lokasi tersimpan"
+                                android:src="@drawable/ic_nav_map"
+                                app:tint="@color/guarddroid_text_secondary" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Lokasi tersimpan"
+                                android:textColor="@color/guarddroid_text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/valCachedLocation"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:text="Belum ada"
+                                android:textColor="@color/guarddroid_text_secondary"
+                                android:textSize="13sp" />
+
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:contentDescription="Rekam lokasi sekarang"
+                                android:src="@drawable/ic_chevron_right"
+                                app:tint="@color/guarddroid_text_secondary" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="50dp"
+                            android:background="@color/guarddroid_divider" />
+
+                        <LinearLayout
                             android:id="@+id/rowSystemPermissions"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

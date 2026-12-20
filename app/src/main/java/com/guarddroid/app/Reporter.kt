@@ -229,28 +229,54 @@ object Reporter {
     suspend fun locationReport(context: Context, loc: Location?, prefix: String = ""): String {
         val bat = batteryInfo(context)
         val net = networkSummary(context)
+        val gpsOn = Locator.isLocationEnabled(context)
+        val sim = SimMonitor.inspect(context).readable
+        val priv = when {
+            PrivilegedShell.isShizukuReady() -> "Shizuku(uid=${PrivilegedShell.getShizukuUid()})"
+            Prefs(context).rootVerified -> "Root"
+            PrivilegedShell.hasWriteSecureSettings(context) -> "IzinPermanen"
+            else -> "Off"
+        }
+
         if (loc == null) {
             val cached = LocationCache.formatFallback(context)
             val cell = readCellTowerInfo(context)
             return buildString {
                 if (prefix.isNotEmpty()) append(prefix).append('\n')
-                append("GPS langsung belum tersedia.")
-                if (cached != null) append("\n").append(cached)
-                if (cell != null) append("\nMenara seluler: ").append(cell)
-                append("\nBaterai: $bat | Net: $net | GPS: ${if (Locator.isLocationEnabled(context)) "ON" else "OFF"}")
+                if (cached != null) {
+                    append(cached)
+                } else {
+                    append("[GPS langsung belum tersedia & belum ada cache lokasi]")
+                }
+                if (cell != null) append("\nMenara: ").append(cell)
+                append("\nStatus: Bat $bat | Net: $net | GPS: ${if (gpsOn) "ON" else "OFF"} | SIM: $sim | Kontrol: $priv")
             }
         }
+
         val link = "https://maps.google.com/?q=${loc.latitude},${loc.longitude}"
         val dirLink = GeoParser.googleDirectionsUrl(GeoParser.Coord(loc.latitude, loc.longitude))
         val addr = reverseGeocode(context, loc)
         LocationCache.save(context, loc, addr)
+        val ageMs = (System.currentTimeMillis() - loc.time).coerceAtLeast(0L)
+        val isStaleFallback = !gpsOn || ageMs > 120_000L
+        val headerTag = if (isStaleFallback) {
+            "[Lokasi Terakhir - ${LocationCache.ageLabel(loc.time)}]"
+        } else {
+            "[Lokasi Langsung]"
+        }
         val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(loc.time))
+        val coordStr = String.format(Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)
+        val cell = if (isStaleFallback) readCellTowerInfo(context) else null
+
         return buildString {
             if (prefix.isNotEmpty()) append(prefix).append('\n')
+            append(headerTag).append('\n')
             append("Peta: ").append(link)
             append("\nArah: ").append(dirLink)
-            append("\n+/-${loc.accuracy.toInt()}m | $time | Bat $bat | $net")
-            if (addr != null) append("\n$addr")
+            append("\nKoordinat: ").append(coordStr).append(" (+/-${loc.accuracy.toInt()}m | $time)")
+            if (addr != null) append("\nAlamat: ").append(addr)
+            if (cell != null) append("\nMenara: ").append(cell)
+            append("\nStatus: Bat $bat | Net: $net | GPS: ${if (gpsOn) "ON" else "OFF"} | SIM: $sim | Kontrol: $priv")
         }
     }
 

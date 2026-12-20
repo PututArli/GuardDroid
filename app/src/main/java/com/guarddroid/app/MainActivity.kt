@@ -164,6 +164,12 @@ class MainActivity : AppCompatActivity() {
 
         // Cache current last-known location quietly on launch so offline fallback always has a point.
         Locator.fastLastKnown(this)?.let { LocationCache.save(this, it) }
+        lifecycleScope.launch {
+            Locator.lastKnownAny(this@MainActivity)?.let {
+                LocationCache.save(this@MainActivity, it)
+                refreshAll()
+            }
+        }
 
         // Keep persistent background guard synced so SMS/SIM/Airplane-Mode work even when app is closed.
         WatchdogService.sync(this)
@@ -185,6 +191,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.rowSummaryAdmin.setOnClickListener { toggleAdmin() }
         b.rowSummarySim.setOnClickListener { showSimDialog() }
+        b.rowCachedLocation.setOnClickListener { captureAndCacheLocationNow() }
         b.rowSystemPermissions.setOnClickListener { showPermissionsDialog() }
 
         // Tab 2: Map & Navigation
@@ -843,35 +850,76 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun captureAndCacheLocationNow() {
+        if (!Locator.hasPermission(this)) {
+            requestLocationPermission()
+            return
+        }
+        b.valCachedLocation.text = "Merekam..."
+        lifecycleScope.launch {
+            val loc = Locator.current(this@MainActivity) ?: Locator.lastKnownAny(this@MainActivity)
+            if (loc != null) {
+                Reporter.locationReport(this@MainActivity, loc)
+                Toast.makeText(
+                    this@MainActivity,
+                    "Lokasi tersimpan diperbarui (+/-${loc.accuracy.toInt()}m)",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Nyalakan GPS sebentar lalu ketuk lagi untuk menyimpan titik cadangan",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            refreshAll()
+        }
+    }
+
     private fun testRootRadioControl() {
         b.btnTestRootRadios.isEnabled = false
         b.btnTestRootRadios.text = "Menghidupkan..."
         lifecycleScope.launch {
             try {
+                val gpsBefore = if (Locator.isLocationEnabled(this@MainActivity)) "ON" else "OFF"
+                val netBefore = Reporter.networkSummary(this@MainActivity)
+                val airBefore = if (PrivilegedShell.isAirplaneModeOn(this@MainActivity)) "ON" else "OFF"
+
                 val res = PrivilegedShell.wakeAllRadiosAndGrant(this@MainActivity, prefs)
                 if (res is PrivilegedShell.Result.Ok) {
-                    kotlinx.coroutines.delay(1_800L)
-                    val gpsState = if (Locator.isLocationEnabled(this@MainActivity)) "ON" else "OFF"
-                    val netState = Reporter.networkSummary(this@MainActivity)
-                    EventLog.append(this@MainActivity, "WAKE", "Uji kontrol penuh via ${res.via} (GPS=$gpsState, Net=$netState)")
+                    kotlinx.coroutines.delay(1_500L)
+                    val gpsAfter = if (Locator.isLocationEnabled(this@MainActivity)) "ON" else "OFF"
+                    val netAfter = Reporter.networkSummary(this@MainActivity)
+                    val airAfter = if (PrivilegedShell.isAirplaneModeOn(this@MainActivity)) "ON" else "OFF"
+                    val shizukuUid = PrivilegedShell.getShizukuUid()
+                    val uidNote = if (shizukuUid >= 0) " (uid=$shizukuUid)" else ""
+                    EventLog.append(this@MainActivity, "WAKE", "Uji via ${res.via}: GPS $gpsBefore->$gpsAfter, Net $netBefore->$netAfter")
+
+                    val oemTip = if (gpsAfter == "OFF") {
+                        "\n\nCatatan jika GPS masih OFF di Xiaomi/MIUI/HyperOS: aktifkan 'USB Debugging (Security Settings)' di Opsi Pengembang agar Shizuku diizinkan mengubah pengaturan lokasi."
+                    } else {
+                        ""
+                    }
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Kontrol Penuh Berhasil (${res.via})")
+                        .setTitle("Hasil Uji Kontrol (${res.via}$uidNote)")
                         .setMessage(
-                            "Perintah kontrol sistem selesai dijalankan lewat ${res.via}.\n\n" +
-                                "Status perangkat sekarang:\n" +
-                                "- Lokasi (GPS): $gpsState\n" +
-                                "- Jaringan: $netState\n" +
-                                "- Mode Pesawat & Hemat Baterai: dimatikan\n\n" +
-                                "Jika Anda tadi mematikan GPS/Wi-Fi/Data sebelum menekan tombol ini, periksa status bar HP untuk memastikan semuanya menyala."
+                            "Sebelum -> Sesudah:\n" +
+                                "- Lokasi (GPS): $gpsBefore -> $gpsAfter\n" +
+                                "- Jaringan: $netBefore -> $netAfter\n" +
+                                "- Mode Pesawat: $airBefore -> $airAfter\n\n" +
+                                "Diagnostik: ${PrivilegedShell.lastDiagnostic}$oemTip"
                         )
                         .setPositiveButton("OK", null)
                         .show()
                 } else {
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Kontrol Radio Gagal")
+                        .setTitle("Kontrol Radio Belum Aktif")
                         .setMessage(
-                            "Akses Root maupun Shizuku belum aktif.\n\n" +
-                                "Ketuk 'Otorisasi Root' terlebih dahulu (atau aktifkan GuardDroid di tab Superuser KernelSU/APatch/Magisk)."
+                            "Shizuku maupun Root belum dapat mengeksekusi perintah.\n\n" +
+                                "Diagnostik: ${PrivilegedShell.lastDiagnostic}\n\n" +
+                                "Solusi:\n" +
+                                "- Non-root: buka aplikasi Shizuku > Start (lewat USB PC agar tahan Wi-Fi mati) > kembali lalu ketuk Hubungkan Shizuku.\n" +
+                                "- Root: aktifkan GuardDroid di KernelSU/APatch/Magisk > ketuk Otorisasi Root."
                         )
                         .setPositiveButton("Otorisasi Root") { _, _ -> testAndAuthorizeRoot() }
                         .setNegativeButton("Tutup", null)
@@ -1321,6 +1369,15 @@ class MainActivity : AppCompatActivity() {
         val sim = SimMonitor.inspect(this)
         b.valSummarySim.text = sim.readable
 
+        val cachedFix = LocationCache.get(this)
+        if (cachedFix != null) {
+            b.valCachedLocation.text = "${LocationCache.ageLabel(cachedFix.timeMs)} (+/-${cachedFix.accuracyM}m)"
+            b.valCachedLocation.setTextColor(okColor)
+        } else {
+            b.valCachedLocation.text = "Ketuk rekam"
+            b.valCachedLocation.setTextColor(warnColor)
+        }
+
         val totalChecks = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 5 else 4
         val activeChecks = listOfNotNull(
             smsOk,
@@ -1333,6 +1390,7 @@ class MainActivity : AppCompatActivity() {
         b.valPermissionsCount.setTextColor(if (activeChecks == totalChecks) okColor else warnColor)
 
         val secureSettingsGranted = PrivilegedShell.hasWriteSecureSettings(this)
+        val shizukuUid = if (shizukuAuth) PrivilegedShell.getShizukuUid() else -1
         val rootReady = prefs.rootVerified || PrivilegedShell.isRootBinaryPresent()
         setStatusPill(
             b.badgeRootState,
@@ -1340,7 +1398,8 @@ class MainActivity : AppCompatActivity() {
             label = when {
                 prefs.rootVerified && shizukuAuth -> "Root + Shizuku Aktif"
                 prefs.rootVerified -> "Root Penuh (uid=0)"
-                shizukuAuth -> "Shizuku Aktif"
+                shizukuAuth && shizukuUid == 0 -> "Shizuku Root (uid=0)"
+                shizukuAuth -> "Shizuku Aktif (uid=$shizukuUid)"
                 secureSettingsGranted -> "Izin Permanen Aktif"
                 PrivilegedShell.isRootBinaryPresent() -> "Root Terdeteksi"
                 else -> "Belum Aktif"
