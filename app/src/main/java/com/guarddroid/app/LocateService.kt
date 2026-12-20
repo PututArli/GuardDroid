@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class LocateService : Service() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeTasks = AtomicInteger(0)
     private var latestStartId = -1
     private var trackJob: Job? = null

@@ -123,10 +123,10 @@ Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
 
 ## 1. Cara Instalasi APK di HP
 
-File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.7.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.7.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.8.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.8.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
 
 ### Opsi A: Instal Langsung di HP
-1. Unduh file `GuardDroid-v1.7.apk` dari halaman Releases (atau salin ke penyimpanan HP).
+1. Unduh file `GuardDroid-v1.8.apk` dari halaman Releases (atau salin ke penyimpanan HP).
 2. Buka file tersebut melalui File Manager di HP.
 3. Jika diminta, aktifkan izin **Instal aplikasi tidak dikenal (Install unknown apps)** untuk File Manager, lalu ketuk **Instal**.
 4. Jika Google Play Protect menampilkan peringatan aplikasi tidak dikenal, ketuk **Detail selengkapnya > Tetap instal**.
@@ -135,7 +135,7 @@ File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases Guar
 Instalasi lewat ADB secara otomatis menghindari blokir *Restricted Settings* pada Android 13 ke atas.
 
 ```powershell
-adb install -r "dist\GuardDroid-v1.7.apk"
+adb install -r "dist\GuardDroid-v1.8.apk"
 ```
 
 ---
@@ -227,16 +227,19 @@ Shizuku memungkinkan GuardDroid menyalakan GPS, data seluler, dan Wi-Fi dari jar
 6. Kembali ke layar utama Shizuku dan ketuk **Start**.
 7. Buka GuardDroid > tab **Status** > ketuk baris **Shizuku** > pilih **Izinkan sepanjang waktu**.
 
-### Lewat Kabel USB PC
-Aktifkan **USB Debugging**, hubungkan kabel USB ke PC, lalu jalankan:
+### Lewat Kabel USB PC (DISARANKAN untuk Non-Root agar TAHAN WI-FI MATI!)
+Kenapa lewat USB jauh lebih baik daripada Wireless Debugging? Karena pada Android 11–16, **Wireless Debugging otomatis dimatikan oleh sistem begitu Wi-Fi dimatikan atau keluar rumah**, sehingga server Shizuku ikut berhenti. Sebaliknya, Shizuku yang dijalankan lewat **kabel USB PC** tetap hidup meski kabel dicabut dan **tetap aktif walau Wi-Fi dimatikan atau pindah ke data seluler** (hanya berhenti saat HP di-restart penuh).
+
+Aktifkan **USB Debugging**, hubungkan kabel USB ke PC, lalu jalankan sekali:
 
 ```powershell
+adb shell pm grant com.guarddroid.app android.permission.WRITE_SECURE_SETTINGS
 adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh
 ```
 
 Atau jalankan skrip `scripts/start_shizuku_adb.sh` di Linux/macOS/Git Bash.
 
-**Penting:** Pada HP non-root, proses Shizuku otomatis berhenti setiap kali HP di-restart. Setelah HP menyala kembali, jalankan ulang Shizuku (lewat Wireless Debugging atau USB) agar fitur menyalakan GPS/Data jarak jauh kembali aktif. Fitur dasar (lacak GPS saat GPS menyala, alarm, kunci layar, ganti SIM, baterai lemah) tetap berjalan otomatis setelah restart tanpa perlu Shizuku.
+**Penting:** Pada HP non-root, proses Shizuku otomatis berhenti setiap kali HP di-restart (sedangkan izin `WRITE_SECURE_SETTINGS` tetap permanen di sistem). Untuk perlindungan yang **tahan Wi-Fi mati sekaligus tahan restart penuh**, gunakan akses **Root (Magisk / KernelSU / APatch)**.
 
 ---
 

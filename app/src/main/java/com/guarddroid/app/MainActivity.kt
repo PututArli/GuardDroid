@@ -81,7 +81,15 @@ class MainActivity : AppCompatActivity() {
             Toast.LENGTH_SHORT,
         ).show()
         EventLog.append(this, "SHIZUKU", if (granted) "Akses pemulihan lanjutan aktif" else "Akses ditolak")
-        refreshAll()
+        if (granted) {
+            // Lock in permanent WRITE_SECURE_SETTINGS & runtime permissions immediately while Shizuku is alive
+            lifecycleScope.launch {
+                PrivilegedShell.grantSelfPermissions(this@MainActivity, prefs)
+                refreshAll()
+            }
+        } else {
+            refreshAll()
+        }
     }
 
     private val groupPermLauncher = registerForActivityResult(
@@ -188,6 +196,9 @@ class MainActivity : AppCompatActivity() {
 
         // Tab 3: Commands & Guide
         b.btnCommandsGuide.setOnClickListener { showEmergencyGuideDialog() }
+        b.togglePinCopyMode.addOnButtonCheckedListener { _, _, isChecked ->
+            if (isChecked) refreshCommandRows()
+        }
         b.btnCopyAllCommands.setOnClickListener { copyAllCommandsToClipboard() }
         b.btnVerifyDevice.setOnClickListener { showVerifyMenuDialog() }
         b.btnClearHistory.setOnClickListener {
@@ -895,21 +906,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun showShizukuGuide() {
         AlertDialog.Builder(this)
-            .setTitle("Panduan Shizuku & Root")
+            .setTitle("Panduan Shizuku, Wi-Fi Mati & Root")
             .setMessage(
-                "Akses sistem memungkinkan GuardDroid menyalakan kembali GPS, data seluler, Wi-Fi, dan mematikan Mode Pesawat dari jarak jauh.\n\n" +
-                    "Opsi 1: HP Sudah Root (Magisk / KernelSU / APatch) - Paling Tahan Restart\n" +
-                    "1. Anda tidak wajib menginstal Shizuku.\n" +
-                    "2. Ketuk 'Uji & Otorisasi Akses Root' di Opsi lanjutan.\n" +
-                    "3. Pilih 'Izinkan Selamanya' di dialog Magisk/KernelSU.\n" +
-                    "4. Meski HP direstart, kontrol jarak jauh langsung aktif kembali otomatis saat HP hidup.\n\n" +
-                    "Opsi 2: Tanpa Root via Shizuku (Android 11+)\n" +
-                    "1. Pasang aplikasi Shizuku dari Google Play Store.\n" +
-                    "2. Aktifkan Opsi Pengembang > nyalakan Wireless Debugging (terhubung Wi-Fi).\n" +
-                    "3. Buka Shizuku > Pairing > masukkan kode 6 digit > ketuk Start.\n" +
-                    "4. Kembali ke sini lalu ketuk Hubungkan Shizuku.\n" +
-                    "Catatan: Shizuku non-root berhenti saat HP direstart dan perlu dijalankan ulang.\n\n" +
-                    "Catatan HP Pelacak: HP kedua yang dipakai mengirim SMS pelacakan tidak perlu Shizuku maupun root."
+                "Kenapa Shizuku Wireless Debugging mati saat Wi-Fi dimatikan?\n" +
+                    "Karena Android otomatis mematikan Wireless Debugging begitu Wi-Fi putus, sehingga server Shizuku ikut berhenti.\n\n" +
+                    "3 Cara Mengatasinya:\n\n" +
+                    "1. Paling kuat & tahan restart: Root Asli (Magisk / KernelSU / APatch)\n" +
+                    "   - Tidak pakai Wireless Debugging dan tidak butuh Wi-Fi.\n" +
+                    "   - KernelSU/APatch: aktifkan GuardDroid di tab Superuser terlebih dulu.\n" +
+                    "   - Ketuk 'Otorisasi Root' di Pengaturan GuardDroid.\n\n" +
+                    "2. Tanpa Root tapi TAHAN WI-FI MATI: Jalankan Shizuku lewat Kabel USB PC sekali\n" +
+                    "   - Hubungkan USB Debugging ke PC lalu jalankan:\n" +
+                    "     adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh\n" +
+                    "   - Setelah jalan, cabut kabel. Shizuku TETAP HIDUP walau Wi-Fi dimatikan atau keluar rumah (hanya berhenti jika HP direstart).\n\n" +
+                    "3. Cadangan permanen (WRITE_SECURE_SETTINGS):\n" +
+                    "   - Begitu Shizuku terhubung sekali saja, GuardDroid otomatis mengaktifkan izin permanen WRITE_SECURE_SETTINGS yang tetap bertahan walau Wi-Fi mati & HP direstart."
             )
             .setPositiveButton("Tutup", null)
             .show()
@@ -1321,14 +1332,16 @@ class MainActivity : AppCompatActivity() {
         b.valPermissionsCount.text = "$activeChecks/$totalChecks aktif"
         b.valPermissionsCount.setTextColor(if (activeChecks == totalChecks) okColor else warnColor)
 
+        val secureSettingsGranted = PrivilegedShell.hasWriteSecureSettings(this)
         val rootReady = prefs.rootVerified || PrivilegedShell.isRootBinaryPresent()
         setStatusPill(
             b.badgeRootState,
-            active = privActive,
+            active = privActive || secureSettingsGranted,
             label = when {
                 prefs.rootVerified && shizukuAuth -> "Root + Shizuku Aktif"
                 prefs.rootVerified -> "Root Penuh (uid=0)"
                 shizukuAuth -> "Shizuku Aktif"
+                secureSettingsGranted -> "Izin Permanen Aktif"
                 PrivilegedShell.isRootBinaryPresent() -> "Root Terdeteksi"
                 else -> "Belum Aktif"
             },
@@ -1337,9 +1350,11 @@ class MainActivity : AppCompatActivity() {
         )
         b.txtShizukuStatusAdv.text = when {
             prefs.rootVerified ->
-                "Dapat menyalakan GPS, Data seluler, Wi-Fi & mematikan Mode Pesawat otomatis meski HP direstart."
+                "Root penuh aktif: menyalakan GPS, Data, Wi-Fi & mematikan Mode Pesawat walau Wi-Fi mati atau HP direstart."
             shizukuAuth ->
-                "Shizuku siap menyalakan GPS, Data & Wi-Fi jarak jauh."
+                "Shizuku aktif (tahan Wi-Fi mati jika dijalankan lewat kabel USB PC, bukan Wireless Debugging)."
+            secureSettingsGranted ->
+                "Shizuku sedang berhenti, tetapi izin permanen WRITE_SECURE_SETTINGS tetap aktif sebagai cadangan lokasi."
             shizukuRunning ->
                 "Shizuku berjalan. Ketuk Hubungkan Shizuku untuk memberi akses."
             PrivilegedShell.isRootBinaryPresent() ->
@@ -1365,22 +1380,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshCommandRows() {
         val code = activeCodeOrPlaceholder()
+        val hasPin = prefs.pinEnabled && prefs.pin.trim().length >= 4
+        b.togglePinCopyMode.visibility = if (hasPin) View.VISIBLE else View.GONE
+        val usePinPrefix = hasPin && b.togglePinCopyMode.checkedButtonId == R.id.btnCopyWithPin
+        val prefix = if (usePinPrefix) "$code ${prefs.pin.trim()}" else code
+
         val rootCommands = listOf(
-            Triple(code, "Lacak lokasi & rute Google Maps", "Lokasi sekarang"),
-            Triple("$code WAKE", "Paksa nyalakan GPS, Data, Wi-Fi & lokasi baru", "Kontrol penuh"),
-            Triple("$code TRACK", "Lacak berkala tiap 2 menit (10x)", "Pelacakan"),
-            Triple("$code LOC ON", "Nyalakan GPS jarak jauh", "GPS"),
-            Triple("$code DATA ON", "Nyalakan Data seluler", "Data"),
-            Triple("$code WIFI ON", "Nyalakan Wi-Fi", "Wi-Fi"),
-            Triple("$code AIRPLANE OFF", "Matikan Mode Pesawat", "Mode Pesawat"),
+            Triple(prefix, "Lacak lokasi & rute Google Maps", "Lokasi sekarang"),
+            Triple("$prefix WAKE", "Paksa nyalakan GPS, Data, Wi-Fi & lokasi baru", "Kontrol penuh"),
+            Triple("$prefix TRACK", "Lacak berkala tiap 2 menit (10x)", "Pelacakan"),
+            Triple("$prefix LOC ON", "Nyalakan GPS jarak jauh", "GPS"),
+            Triple("$prefix DATA ON", "Nyalakan Data seluler", "Data"),
+            Triple("$prefix WIFI ON", "Nyalakan Wi-Fi", "Wi-Fi"),
+            Triple("$prefix AIRPLANE OFF", "Matikan Mode Pesawat", "Mode Pesawat"),
         )
         val emergencyCommands = listOf(
-            Triple("$code RING", "Bunyikan alarm keras 30 detik", "Alarm"),
-            Triple("$code FLASH", "Kedipkan senter SOS 20 detik", "Senter"),
-            Triple("$code LOCK", "Kunci layar HP sekarang", "Kunci"),
-            Triple("$code MSG HP ini hilang", "Tampilkan pesan + tombol panggil", "Pesan"),
-            Triple("$code STOP", "Matikan alarm, senter & tracking", "Stop"),
-            Triple("$code STATUS", "Cek baterai, GPS, Root & SIM", "Status"),
+            Triple("$prefix RING", "Bunyikan alarm keras 30 detik", "Alarm"),
+            Triple("$prefix FLASH", "Kedipkan senter SOS 20 detik", "Senter"),
+            Triple("$prefix LOCK", "Kunci layar HP sekarang", "Kunci"),
+            Triple("$prefix MSG HP ini hilang", "Tampilkan pesan + tombol panggil", "Pesan"),
+            Triple("$prefix STOP", "Matikan alarm, senter & tracking", "Stop"),
+            Triple("$prefix STATUS", "Cek baterai, GPS, Root & SIM", "Status"),
         )
 
         val dividerColor = ContextCompat.getColor(this, R.color.guarddroid_divider)
@@ -1401,9 +1421,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (prefs.pinEnabled && prefs.pin.trim().length >= 4) {
+        if (hasPin) {
             b.txtPinNote.visibility = View.VISIBLE
-            b.txtPinNote.text = "Dari HP tak dikenal, sisipkan PIN: $code ${prefs.pin.trim()} <PERINTAH>"
+            b.txtPinNote.text = if (usePinPrefix) {
+                "Mode HP Lain (+PIN) aktif: teks di bawah sudah menyertakan PIN ${prefs.pin.trim()} untuk dikirim dari HP teman."
+            } else {
+                "Untuk HP teman (belum terdaftar), pilih tab 'HP Lain (+PIN)' di atas agar PIN ikut tersalin."
+            }
         } else {
             b.txtPinNote.visibility = View.GONE
         }

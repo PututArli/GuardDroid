@@ -69,12 +69,18 @@ object SmsCommandDispatcher {
 
             if (!Authorizer.isAuthorized(prefs, sender, text)) {
                 Log.w(TAG, "Unauthorized sender for $command; ignoring")
-                EventLog.append(appCtx, "DENIED", "Percobaan perintah $command dari nomor tak dikenal ditolak")
+                val hint = if (prefs.pinEnabled) {
+                    "Ditolak ($command): nomor tak dikenal tanpa PIN yang benar"
+                } else {
+                    "Ditolak ($command): nomor tidak ada di Kontak Darurat"
+                }
+                EventLog.append(appCtx, "DENIED", hint)
                 pendingResult?.finish()
                 return
             }
 
             Log.i(TAG, "Command $command authorized; dispatching")
+            EventLog.append(appCtx, "SMS_IN", "Menerima perintah $command (memproses...)")
 
             val startedFgs = LocateService.start(
                 appCtx,

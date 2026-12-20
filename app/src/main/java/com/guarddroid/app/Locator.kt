@@ -67,6 +67,10 @@ object Locator {
     @SuppressLint("MissingPermission")
     suspend fun current(context: Context, requireFreshAfterMs: Long = 0L): Location? {
         if (!hasPermission(context)) return null
+        // If system Location is still OFF, don't burn 23s waiting on dead GPS; return last-known fast!
+        if (!isLocationEnabled(context)) {
+            return platformLastKnown(context)
+        }
         val client = runCatching {
             LocationServices.getFusedLocationProviderClient(context)
         }.getOrNull()

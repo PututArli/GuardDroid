@@ -26,6 +26,7 @@ object EventLog {
             SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(timestamp))
 
         fun humanTitle(): String = when (tag) {
+            "SMS_IN" -> "Perintah SMS diterima"
             "LOCATE" -> "Lokasi dikirim lewat SMS"
             "ALERT" -> "Peringatan otomatis dikirim"
             "TRACK" -> "Pelacakan berkala"
