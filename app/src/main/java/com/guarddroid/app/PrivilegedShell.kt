@@ -29,7 +29,8 @@ import java.util.concurrent.TimeUnit
 object PrivilegedShell {
 
     private const val TAG = "PrivilegedShell"
-    private const val BG_TIMEOUT_SEC = 15L
+    private const val BG_TIMEOUT_SEC = 5L
+    private const val SHIZUKU_BIND_TIMEOUT_MS = 3_000L
     private const val INTERACTIVE_ROOT_TIMEOUT_SEC = 20L
 
     private val ROOT_CANDIDATES = arrayOf(
@@ -329,7 +330,7 @@ object PrivilegedShell {
 
         return try {
             withContext(Dispatchers.Main) { Shizuku.bindUserService(args, conn) }
-            val svc = withTimeoutOrNull(10_000) { bound.await() } ?: return null
+            val svc = withTimeoutOrNull(SHIZUKU_BIND_TIMEOUT_MS) { bound.await() } ?: return null
             val raw = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(BG_TIMEOUT_SEC * 1000L) { svc.exec(cmd) }
             } ?: return null
@@ -423,7 +424,8 @@ object PrivilegedShell {
         val err = stdinRes.detail
         val isEnoent = err.contains("No such file", ignoreCase = true) || err.contains("error=2", ignoreCase = true)
         val isDenied = err.contains("denied", ignoreCase = true) || err.contains("ditolak", ignoreCase = true)
-        if (!isEnoent && !isDenied) {
+        val isTimeout = err.contains("Timeout", ignoreCase = true)
+        if (!isEnoent && !isDenied && !isTimeout) {
             val wrapped = "export PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:/sbin:\$PATH; $cmd"
             val dashCRes = execProcess(
                 cmdArgs = listOf(suBin, "-c", wrapped),

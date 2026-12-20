@@ -82,6 +82,8 @@ object SmsCommandDispatcher {
             Log.i(TAG, "Command $command authorized; dispatching")
             EventLog.append(appCtx, "SMS_IN", "Menerima perintah $command (memproses...)")
 
+            // Immediately wake CPU out of Doze so service startup & execution run at full speed.
+            val burstWl = acquireWakeLock(appCtx, 8_000L)
             val startedFgs = LocateService.start(
                 appCtx,
                 replyTo = sender,
@@ -95,7 +97,7 @@ object SmsCommandDispatcher {
                 // FGS blocked by OEM/Android background restriction: execute directly!
                 Log.w(TAG, "FGS blocked in background; executing $command directly via fallback coroutine")
                 fallbackScope.launch {
-                    val wl = acquireFallbackWakeLock(appCtx)
+                    val wl = acquireWakeLock(appCtx, 60_000L)
                     try {
                         LocateService.executeDirect(appCtx, command, sender, "", text, prefs)
                     } catch (e: Exception) {
@@ -103,6 +105,7 @@ object SmsCommandDispatcher {
                         EventLog.append(appCtx, "ERROR", "Fallback $command gagal: ${e.message}")
                     } finally {
                         runCatching { if (wl?.isHeld == true) wl.release() }
+                        runCatching { if (burstWl?.isHeld == true) burstWl.release() }
                         runCatching { pendingResult?.finish() }
                     }
                 }
@@ -125,11 +128,11 @@ object SmsCommandDispatcher {
         return false
     }
 
-    private fun acquireFallbackWakeLock(context: Context): PowerManager.WakeLock? = runCatching {
+    private fun acquireWakeLock(context: Context, durationMs: Long): PowerManager.WakeLock? = runCatching {
         val pm = context.getSystemService(PowerManager::class.java)
-        pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "${context.packageName}:SmsFallbackWL")?.apply {
+        pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "${context.packageName}:SmsBurstWL")?.apply {
             setReferenceCounted(false)
-            acquire(90_000L)
+            acquire(durationMs)
         }
     }.getOrNull()
 }

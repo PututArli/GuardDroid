@@ -218,7 +218,6 @@ class LocateService : Service() {
                         val wokeFromOff = gpsWasOff && wakeRes is PrivilegedShell.Result.Ok
                         if (wokeFromOff) {
                             waitForLocationOnline(this@LocateService)
-                            delay(1_500L)
                         }
                         val loc = Locator.current(
                             this@LocateService,
@@ -395,7 +394,6 @@ class LocateService : Service() {
                     val r = PrivilegedShell.wakeAllRadiosAndGrant(context, prefs)
                     val wakeHeader = if (r is PrivilegedShell.Result.Ok) {
                         waitForLocationOnline(context)
-                        delay(1_500L)
                         "Kontrol penuh (${r.via}): GPS, Data, Wi-Fi ON & Mode Pesawat OFF."
                     } else {
                         "Kontrol penuh GAGAL: Root/Shizuku belum aktif. Mencoba baca lokasi saat ini:"
@@ -461,11 +459,16 @@ class LocateService : Service() {
                 Command.LOCATE, Command.TRACK, Command.NONE -> {
                     val startMs = System.currentTimeMillis()
                     val gpsWasOff = !Locator.isLocationEnabled(context)
-                    val wakeRes = prepareRadios(context, prefs)
+                    val netOffline = Reporter.networkSummary(context) == "Offline"
+                    // Fast path: skip shell invocation when GPS and network are ALREADY online!
+                    val wakeRes = if (gpsWasOff || netOffline) {
+                        prepareRadios(context, prefs)
+                    } else {
+                        PrivilegedShell.Result.Unavailable
+                    }
                     val wokeFromOff = gpsWasOff && wakeRes is PrivilegedShell.Result.Ok
                     if (wokeFromOff) {
                         waitForLocationOnline(context)
-                        delay(1_500L)
                     }
                     val loc = Locator.current(
                         context,
@@ -516,7 +519,7 @@ class LocateService : Service() {
         private suspend fun waitForLocationOnline(context: Context) {
             repeat(10) {
                 if (Locator.isLocationEnabled(context)) return
-                delay(350L)
+                delay(150L)
             }
         }
 

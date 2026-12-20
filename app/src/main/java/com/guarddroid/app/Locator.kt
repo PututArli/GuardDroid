@@ -24,14 +24,18 @@ import kotlin.coroutines.resume
 /** Single entry point for acquiring a location fix. */
 object Locator {
 
-    /** Good enough to stop early and report immediately. */
-    private const val TARGET_ACCURACY_M = 20f
+    /** Instant-accept accuracy threshold (indoor Wi-Fi/GPS fixes hit this in <1s). */
+    private const val TARGET_ACCURACY_M = 35f
 
-    /** How long we keep refining before reporting the best fix gathered so far. */
-    private const val MAX_WAIT_MS = 14_000L
+    /** After this elapsed time, accept any fix <= 100m immediately instead of stalling. */
+    private const val RELAX_AFTER_MS = 3_000L
+    private const val RELAXED_ACCURACY_M = 100f
 
-    private const val ONESHOT_TIMEOUT_MS = 6_000L
-    private const val LAST_KNOWN_TIMEOUT_MS = 3_000L
+    /** Hard cap for active streaming acquisition (fast response even indoors). */
+    private const val MAX_WAIT_MS = 7_000L
+
+    private const val ONESHOT_TIMEOUT_MS = 3_000L
+    private const val LAST_KNOWN_TIMEOUT_MS = 1_500L
 
     fun hasPermission(context: Context): Boolean =
         ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -76,7 +80,8 @@ object Locator {
         }.getOrNull()
         val lm = context.getSystemService(LocationManager::class.java)
 
-        val waitWindowMs = if (requireFreshAfterMs > 0L) 18_000L else MAX_WAIT_MS
+        val waitWindowMs = if (requireFreshAfterMs > 0L) 8_500L else MAX_WAIT_MS
+        val startedAt = System.currentTimeMillis()
         var bestFix: Location? = null
 
         val exact = withTimeoutOrNull(waitWindowMs) {
@@ -89,7 +94,9 @@ object Locator {
                         bestFix = loc
                     }
                     val b = bestFix
-                    if (b != null && b.accuracy <= TARGET_ACCURACY_M && cont.isActive) {
+                    val elapsed = System.currentTimeMillis() - startedAt
+                    val threshold = if (elapsed >= RELAX_AFTER_MS) RELAXED_ACCURACY_M else TARGET_ACCURACY_M
+                    if (b != null && b.accuracy <= threshold && cont.isActive) {
                         cont.resume(b)
                     }
                 }

@@ -373,16 +373,18 @@ object Reporter {
     }
 
     private suspend fun reverseGeocode(context: Context, loc: Location): String? =
-        withContext(Dispatchers.IO) {
-            if (!Geocoder.isPresent()) return@withContext null
-            try {
-                @Suppress("DEPRECATION")
-                val list = Geocoder(context, Locale.getDefault())
-                    .getFromLocation(loc.latitude, loc.longitude, 1)
-                list?.firstOrNull()?.getAddressLine(0)
-            } catch (e: Exception) {
-                Log.w(TAG, "Geocode failed: ${e.message}")
-                null
+        withTimeoutOrNull(2_000L) {
+            withContext(Dispatchers.IO) {
+                if (!Geocoder.isPresent()) return@withContext null
+                try {
+                    @Suppress("DEPRECATION")
+                    val list = Geocoder(context, Locale.getDefault())
+                        .getFromLocation(loc.latitude, loc.longitude, 1)
+                    list?.firstOrNull()?.getAddressLine(0)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Geocode failed: ${e.message}")
+                    null
+                }
             }
         }
 }
