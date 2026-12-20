@@ -171,9 +171,12 @@ class MainActivity : AppCompatActivity() {
             b.bottomNav.selectedItemId = R.id.nav_settings
             b.editTrusted.requestFocus()
         }
+        b.rowSummaryRoot.setOnClickListener {
+            b.bottomNav.selectedItemId = R.id.nav_settings
+            b.pageSettings.post { b.pageSettings.smoothScrollTo(0, b.cardRootControl.top) }
+        }
         b.rowSummaryAdmin.setOnClickListener { toggleAdmin() }
         b.rowSummarySim.setOnClickListener { showSimDialog() }
-        b.rowSummaryOffline.setOnClickListener { showEmergencyGuideDialog() }
         b.rowSystemPermissions.setOnClickListener { showPermissionsDialog() }
 
         // Tab 2: Map & Navigation
@@ -184,6 +187,7 @@ class MainActivity : AppCompatActivity() {
         b.btnPlotSmsTrack.setOnClickListener { plotPastedSmsOnMap() }
 
         // Tab 3: Commands & Guide
+        b.btnCommandsGuide.setOnClickListener { showEmergencyGuideDialog() }
         b.btnCopyAllCommands.setOnClickListener { copyAllCommandsToClipboard() }
         b.btnVerifyDevice.setOnClickListener { showVerifyMenuDialog() }
         b.btnClearHistory.setOnClickListener {
@@ -192,7 +196,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Riwayat aktivitas dibersihkan", Toast.LENGTH_SHORT).show()
         }
 
-        // Tab 3: Settings & Collapsible Advanced
+        // Tab 4: Settings & Root Full Control
         b.switchPin.setOnCheckedChangeListener { _, isChecked ->
             b.layoutPin.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (!isChecked) b.layoutPin.error = null
@@ -205,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         b.btnShizukuConnect.setOnClickListener { handleShizukuAction() }
         b.btnShizukuGuide.setOnClickListener { showShizukuGuide() }
         b.btnTestRoot.setOnClickListener { testAndAuthorizeRoot() }
+        b.btnTestRootRadios.setOnClickListener { testRootRadioControl() }
         b.btnShizukuGrant.setOnClickListener { grantPermissionsViaShizuku() }
         b.btnOpenAppSettings.setOnClickListener { openAppSettings() }
         b.btnSave.setOnClickListener { saveSettings() }
@@ -507,7 +512,9 @@ class MainActivity : AppCompatActivity() {
             "- Jika HP ini sudah Root (izin permanen di Pengaturan > Opsi lanjutan > Uji & Otorisasi Akses Root), walaupun HP di-restart, kontrol jarak jauh (nyalakan GPS, data, Wi-Fi, matikan Mode Pesawat) langsung aktif lagi secara otomatis tanpa perlu Shizuku.\n" +
             "- Jika kartu SIM diganti atau salah sandi layar 3x, HP ini otomatis mengirim SMS lokasi ke kontak darurat tanpa perlu Anda SMS duluan.\n\n" +
             "PERINTAH LAIN YANG BISA DIKIRIM VIA SMS:\n" +
+            "- '$code WAKE' : paksa hidupkan GPS, Data, Wi-Fi & matikan Mode Pesawat via Root/Shizuku, lalu kirim lokasi baru\n" +
             "- '$code TRACK' : kirim lokasi tiap 2 menit (jika HP dibawa jalan)\n" +
+            "- '$code LOC ON' / 'DATA ON' / 'WIFI ON' / 'AIRPLANE OFF'\n" +
             "- '$code RING' : bunyikan alarm keras 30 detik\n" +
             "- '$code FLASH' : kedipkan senter SOS\n" +
             "- '$code LOCK' : kunci layar HP sekarang\n" +
@@ -542,6 +549,7 @@ class MainActivity : AppCompatActivity() {
             append("Panduan Darurat GuardDroid (Pelacakan HP via SMS)\n")
             append("Kirim SMS berikut ke nomor HP saya jika hilang (tidak butuh internet):\n\n")
             append("- Lacak lokasi sekarang: $code\n")
+            append("- Hidupkan GPS, Data & Wi-Fi paksa (Root): $code WAKE\n")
             append("- Lacak berkala tiap 2 menit: $code TRACK\n")
             append("- Hentikan pelacakan: $code TRACK STOP\n")
             append("- Bunyikan alarm keras: $code RING\n")
@@ -784,20 +792,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun testAndAuthorizeRoot() {
         b.btnTestRoot.isEnabled = false
-        b.btnTestRoot.text = "Memeriksa akses root..."
+        b.btnTestRoot.text = "Memeriksa..."
         lifecycleScope.launch {
             try {
                 val diag = PrivilegedShell.testRootAccessDetailed(prefs)
                 if (diag.granted) {
+                    // Auto-grant all runtime permissions + background location + battery whitelist
+                    PrivilegedShell.grantSelfPermissions(this@MainActivity, prefs)
+                    SimMonitor.ensureBaseline(this@MainActivity, prefs)
                     EventLog.append(this@MainActivity, "SHIZUKU", "Akses root aktif (${diag.suBinary})")
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Akses Root Aktif")
+                        .setTitle("Root Penuh Aktif")
                         .setMessage(
-                            "GuardDroid berhasil memperoleh akses root (uid=0) melalui ${diag.suBinary}.\n\n" +
+                            "GuardDroid berhasil memperoleh akses root (uid=0) melalui ${diag.suBinary} dan seluruh izin sistem otomatis diaktifkan.\n\n" +
                                 "Output: ${diag.detail}\n\n" +
-                                "Pastikan di aplikasi Magisk / KernelSU / APatch izin untuk GuardDroid diatur ke 'Izinkan Selamanya' agar tetap aktif otomatis setelah HP di-restart."
+                                "Pastikan di Magisk / KernelSU / APatch izin GuardDroid diatur permanen agar tetap aktif setelah restart. Anda bisa langsung menekan 'Uji Nyalakan Radio' untuk menguji kontrol GPS, Data & Wi-Fi."
                         )
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton("Uji Nyalakan Radio") { _, _ -> testRootRadioControl() }
+                        .setNegativeButton("Tutup", null)
                         .show()
                 } else {
                     AlertDialog.Builder(this@MainActivity)
@@ -806,15 +818,57 @@ class MainActivity : AppCompatActivity() {
                             "Gagal mendapatkan akses root melalui ${diag.suBinary}.\n" +
                                 "Detail: ${diag.detail}\n\n" +
                                 "Cara memperbaiki sesuai jenis root Anda:\n" +
-                                "1. KernelSU / APatch: tidak memunculkan pop-up otomatis! Buka aplikasi KernelSU/APatch > tab Superuser > cari 'GuardDroid' > aktifkan izin root, lalu coba tombol ini lagi.\n" +
-                                "2. Magisk: buka Magisk > tab Superuser > pastikan GuardDroid diizinkan dan tidak masuk DenyList.\n" +
-                                "3. Non-root: gunakan Shizuku di tombol sebelah atas."
+                                "1. KernelSU / APatch: tidak memunculkan pop-up otomatis. Buka KernelSU/APatch > tab Superuser > aktifkan izin 'GuardDroid', lalu coba lagi.\n" +
+                                "2. Magisk: buka Magisk > Superuser > izinkan GuardDroid dan pastikan tidak masuk DenyList.\n" +
+                                "3. Non-root: gunakan tombol Hubungkan Shizuku."
                         )
                         .setPositiveButton("Tutup", null)
                         .show()
                 }
             } finally {
                 b.btnTestRoot.isEnabled = true
+                refreshAll()
+            }
+        }
+    }
+
+    private fun testRootRadioControl() {
+        b.btnTestRootRadios.isEnabled = false
+        b.btnTestRootRadios.text = "Menghidupkan..."
+        lifecycleScope.launch {
+            try {
+                val res = PrivilegedShell.wakeAllRadiosAndGrant(this@MainActivity, prefs)
+                if (res is PrivilegedShell.Result.Ok) {
+                    kotlinx.coroutines.delay(1_800L)
+                    val gpsState = if (Locator.isLocationEnabled(this@MainActivity)) "ON" else "OFF"
+                    val netState = Reporter.networkSummary(this@MainActivity)
+                    EventLog.append(this@MainActivity, "WAKE", "Uji kontrol penuh via ${res.via} (GPS=$gpsState, Net=$netState)")
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Kontrol Penuh Berhasil (${res.via})")
+                        .setMessage(
+                            "Perintah kontrol sistem selesai dijalankan lewat ${res.via}.\n\n" +
+                                "Status perangkat sekarang:\n" +
+                                "- Lokasi (GPS): $gpsState\n" +
+                                "- Jaringan: $netState\n" +
+                                "- Mode Pesawat & Hemat Baterai: dimatikan\n\n" +
+                                "Jika Anda tadi mematikan GPS/Wi-Fi/Data sebelum menekan tombol ini, periksa status bar HP untuk memastikan semuanya menyala."
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Kontrol Radio Gagal")
+                        .setMessage(
+                            "Akses Root maupun Shizuku belum aktif.\n\n" +
+                                "Ketuk 'Otorisasi Root' terlebih dahulu (atau aktifkan GuardDroid di tab Superuser KernelSU/APatch/Magisk)."
+                        )
+                        .setPositiveButton("Otorisasi Root") { _, _ -> testAndAuthorizeRoot() }
+                        .setNegativeButton("Tutup", null)
+                        .show()
+                }
+            } finally {
+                b.btnTestRootRadios.isEnabled = true
+                b.btnTestRootRadios.text = "Uji Nyalakan Radio"
                 refreshAll()
             }
         }
@@ -865,17 +919,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun showVerifyMenuDialog() {
         val options = arrayOf(
+            "Uji kontrol penuh Root (nyalakan GPS, Data & Wi-Fi)",
             "Periksa pembacaan lokasi GPS",
             "Kirim laporan SMS uji ke kontak darurat",
             if (AlarmPlayer.isRinging) "Hentikan alarm uji" else "Bunyikan alarm uji (5 detik)",
         )
         AlertDialog.Builder(this)
-            .setTitle("Verifikasi kesiapan perangkat")
+            .setTitle("Uji kesiapan perangkat")
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> runGpsVerify()
-                    1 -> sendVerifySms()
-                    2 -> toggleVerifyAlarm()
+                    0 -> testRootRadioControl()
+                    1 -> runGpsVerify()
+                    2 -> sendVerifySms()
+                    3 -> toggleVerifyAlarm()
                 }
             }
             .setNegativeButton("Tutup", null)
@@ -1178,19 +1234,19 @@ class MainActivity : AppCompatActivity() {
 
         if (todos.isEmpty()) {
             b.imgHeroShield.imageTintList = ColorStateList.valueOf(primaryColor)
-            b.txtHeroTitle.text = "Perangkat Terlindungi"
+            b.txtHeroTitle.text = "Perangkat Aman"
             b.txtHeroTitle.setTextColor(okColor)
-            b.txtHeroSubtitle.text = if (adminOn) {
-                "Siap dilacak via SMS meski tanpa internet, dan terlindungi dari penghapusan."
+            b.txtHeroSubtitle.text = if (prefs.rootVerified || shizukuAuth) {
+                "Siaga SMS & kontrol penuh aktif"
             } else {
-                "Siap dilacak via SMS meski tanpa internet. Aktifkan anti-hapus untuk keamanan penuh."
+                "Siaga SMS aktif meski tanpa internet"
             }
             b.sectionTodo.visibility = View.GONE
         } else {
             b.imgHeroShield.imageTintList = ColorStateList.valueOf(warnColor)
-            b.txtHeroTitle.text = "Lengkapi Perlindungan"
+            b.txtHeroTitle.text = "Lengkapi Setup"
             b.txtHeroTitle.setTextColor(textPrimary)
-            b.txtHeroSubtitle.text = "${todos.size} langkah lagi agar HP siap dilacak saat hilang."
+            b.txtHeroSubtitle.text = "${todos.size} langkah lagi agar siap dilacak"
             b.sectionTodo.visibility = View.VISIBLE
             b.todoListContainer.removeAllViews()
             todos.forEachIndexed { idx, item ->
@@ -1201,33 +1257,58 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        b.valSummaryCode.text = if (codeReady) "Aktif • $code" else "Belum diatur"
-        b.valSummaryCode.setTextColor(if (codeReady) textSecondary else warnColor)
+        // Hero status pills
+        setStatusPill(
+            b.pillWatchdog,
+            active = WatchdogService.isRunning,
+            label = if (WatchdogService.isRunning) "Siaga Aktif" else "Siaga Off",
+            okColor = okColor,
+            warnColor = warnColor,
+        )
+        val privActive = prefs.rootVerified || shizukuAuth
+        val privPillText = when {
+            prefs.rootVerified -> "Root Penuh"
+            shizukuAuth -> "Shizuku"
+            else -> "Mode Standar"
+        }
+        setStatusPill(b.pillRoot, active = privActive, label = privPillText, okColor = okColor, warnColor = warnColor)
+
+        val pendingCount = PendingSmsQueue.count(this)
+        val offlineLabel = when {
+            pendingCount > 0 -> "$pendingCount Antrean"
+            prefs.antiAirplaneMode -> "Anti-Pesawat"
+            else -> "Anti-Offline"
+        }
+        setStatusPill(b.pillOffline, active = pendingCount == 0, label = offlineLabel, okColor = okColor, warnColor = warnColor)
+
+        // 2x2 Quick Status Tiles
+        b.valSummaryCode.text = if (codeReady) code else "Atur kode"
+        b.valSummaryCode.setTextColor(if (codeReady) textPrimary else warnColor)
 
         val trustedList = prefs.trustedList()
         b.valSummaryContacts.text = when {
-            trustedList.isEmpty() && prefs.pinEnabled -> "Mode PIN darurat aktif"
-            trustedList.isEmpty() -> "Belum ditambahkan (disarankan)"
-            trustedList.size == 1 && prefs.pinEnabled -> "${trustedList.first()} • PIN darurat aktif"
+            trustedList.isEmpty() && prefs.pinEnabled -> "Mode PIN"
+            trustedList.isEmpty() -> "Tambahkan"
+            trustedList.size == 1 && prefs.pinEnabled -> "1 kontak + PIN"
             trustedList.size == 1 -> trustedList.first()
-            else -> "${trustedList.first()} (+${trustedList.size - 1} lainnya)"
+            else -> "${trustedList.size} kontak"
         }
+        b.valSummaryContacts.setTextColor(if (trustedList.isNotEmpty() || prefs.pinEnabled) textPrimary else warnColor)
 
-        b.valSummaryAdmin.text = if (adminOn) "Aktif • Aplikasi sulit dihapus & bisa dikunci" else "Belum aktif"
-        b.actionSummaryAdmin.text = if (adminOn) "Aktif" else "Aktifkan"
-        b.actionSummaryAdmin.setTextColor(if (adminOn) okColor else primaryColor)
+        b.valSummaryRoot.text = when {
+            prefs.rootVerified && shizukuAuth -> "Root + Shizuku"
+            prefs.rootVerified -> "Root (uid=0)"
+            shizukuAuth -> "Shizuku"
+            PrivilegedShell.isRootBinaryPresent() -> "Otorisasi"
+            else -> "Opsional"
+        }
+        b.valSummaryRoot.setTextColor(if (privActive) okColor else textSecondary)
+
+        b.valSummaryAdmin.text = if (adminOn) "Aktif" else "Aktifkan"
+        b.valSummaryAdmin.setTextColor(if (adminOn) okColor else primaryColor)
 
         val sim = SimMonitor.inspect(this)
         b.valSummarySim.text = sim.readable
-
-        val pendingCount = PendingSmsQueue.count(this)
-        val guardState = if (WatchdogService.isRunning) "Siaga aktif" else "Siaga belum berjalan"
-        b.valSummaryOffline.text = when {
-            pendingCount > 0 -> "$guardState • $pendingCount laporan menunggu sinyal"
-            prefs.antiAirplaneMode -> "$guardState • Tolak Mode Pesawat & simpan lokasi sebelum mati"
-            prefs.shutdownAlert -> "$guardState • Simpan lokasi sebelum mati & antrean otomatis saat offline"
-            else -> "$guardState • Antrean otomatis saat keluar Mode Pesawat"
-        }
 
         val totalChecks = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 5 else 4
         val activeChecks = listOfNotNull(
@@ -1241,23 +1322,34 @@ class MainActivity : AppCompatActivity() {
         b.valPermissionsCount.setTextColor(if (activeChecks == totalChecks) okColor else warnColor)
 
         val rootReady = prefs.rootVerified || PrivilegedShell.isRootBinaryPresent()
+        setStatusPill(
+            b.badgeRootState,
+            active = privActive,
+            label = when {
+                prefs.rootVerified && shizukuAuth -> "Root + Shizuku Aktif"
+                prefs.rootVerified -> "Root Penuh (uid=0)"
+                shizukuAuth -> "Shizuku Aktif"
+                PrivilegedShell.isRootBinaryPresent() -> "Root Terdeteksi"
+                else -> "Belum Aktif"
+            },
+            okColor = okColor,
+            warnColor = warnColor,
+        )
         b.txtShizukuStatusAdv.text = when {
-            shizukuAuth && prefs.rootVerified ->
-                "Shizuku & Root aktif: pemulihan penuh siap (GPS, data, Wi-Fi, Mode Pesawat & hapus SMS)."
-            shizukuAuth ->
-                "Shizuku aktif: GuardDroid dapat menyalakan GPS, data seluler, dan Wi-Fi jarak jauh."
             prefs.rootVerified ->
-                "Root (su) terotorisasi: pemulihan penuh aktif meski setelah HP direstart."
+                "Dapat menyalakan GPS, Data seluler, Wi-Fi & mematikan Mode Pesawat otomatis meski HP direstart."
+            shizukuAuth ->
+                "Shizuku siap menyalakan GPS, Data & Wi-Fi jarak jauh."
             shizukuRunning ->
-                "Shizuku berjalan di HP ini. Ketuk Hubungkan Shizuku untuk menyetujui akses."
+                "Shizuku berjalan. Ketuk Hubungkan Shizuku untuk memberi akses."
             PrivilegedShell.isRootBinaryPresent() ->
-                "Biner root terdeteksi. Ketuk Uji & Otorisasi Akses Root agar Magisk/KernelSU memberi izin permanen."
+                "Biner su ditemukan. Ketuk Otorisasi Root (aktifkan juga di Superuser KernelSU/APatch/Magisk)."
             else ->
-                "Shizuku/root belum aktif. Opsional, berguna agar GPS, data & Mode Pesawat bisa dipulihkan jarak jauh."
+                "Aktifkan Root atau Shizuku agar GPS, Data, Wi-Fi & Mode Pesawat bisa dikendalikan penuh dari SMS."
         }
         b.btnShizukuConnect.text = if (shizukuAuth) "Shizuku Terhubung" else "Hubungkan Shizuku"
         b.btnShizukuConnect.isEnabled = !shizukuAuth
-        b.btnTestRoot.text = if (prefs.rootVerified) "Root Terotorisasi (Uji Ulang)" else "Uji & Otorisasi Akses Root (Magisk/KernelSU)"
+        b.btnTestRoot.text = if (prefs.rootVerified) "Uji Ulang Root" else "Otorisasi Root"
         val anyPermMissing = activeChecks < totalChecks
         b.btnShizukuGrant.visibility = if ((shizukuAuth || rootReady) && anyPermMissing) View.VISIBLE else View.GONE
 
@@ -1265,46 +1357,114 @@ class MainActivity : AppCompatActivity() {
         refreshHistory()
     }
 
+    private fun setStatusPill(view: TextView, active: Boolean, label: String, okColor: Int, warnColor: Int) {
+        view.text = label
+        view.setBackgroundResource(if (active) R.drawable.bg_pill_ok else R.drawable.bg_pill_warn)
+        view.setTextColor(if (active) okColor else warnColor)
+    }
+
     private fun refreshCommandRows() {
         val code = activeCodeOrPlaceholder()
-        val commands = listOf(
-            Triple("Lacak lokasi & rute arah", code, "Kirim tautan peta + arah navigasi Google Maps"),
-            Triple("Lacak berkala tiap 2 menit", "$code TRACK", "Kirim pembaruan lokasi 10 kali"),
-            Triple("Hentikan pelacakan berkala", "$code TRACK STOP", "Berhenti mengirim lokasi berkala"),
-            Triple("Bunyikan alarm keras", "$code RING", "Berbunyi 30 detik meski mode senyap"),
-            Triple("Kedipkan senter SOS", "$code FLASH", "Nyalakan senter kedip 20 detik di tempat gelap"),
-            Triple("Tampilkan pesan di layar", "$code MSG HP ini hilang, hubungi saya", "Tampil di layar kunci dengan tombol panggil"),
-            Triple("Matikan alarm & senter", "$code STOP", "Hentikan alarm, senter, dan pelacakan"),
-            Triple("Kunci layar sekarang", "$code LOCK", "Kunci layar HP dari jarak jauh"),
-            Triple("Cek baterai & status HP", "$code STATUS", "Info baterai, GPS, jaringan & SIM"),
+        val rootCommands = listOf(
+            Triple(code, "Lacak lokasi & rute Google Maps", "Lokasi sekarang"),
+            Triple("$code WAKE", "Paksa nyalakan GPS, Data, Wi-Fi & lokasi baru", "Kontrol penuh"),
+            Triple("$code TRACK", "Lacak berkala tiap 2 menit (10x)", "Pelacakan"),
+            Triple("$code LOC ON", "Nyalakan GPS jarak jauh", "GPS"),
+            Triple("$code DATA ON", "Nyalakan Data seluler", "Data"),
+            Triple("$code WIFI ON", "Nyalakan Wi-Fi", "Wi-Fi"),
+            Triple("$code AIRPLANE OFF", "Matikan Mode Pesawat", "Mode Pesawat"),
+        )
+        val emergencyCommands = listOf(
+            Triple("$code RING", "Bunyikan alarm keras 30 detik", "Alarm"),
+            Triple("$code FLASH", "Kedipkan senter SOS 20 detik", "Senter"),
+            Triple("$code LOCK", "Kunci layar HP sekarang", "Kunci"),
+            Triple("$code MSG HP ini hilang", "Tampilkan pesan + tombol panggil", "Pesan"),
+            Triple("$code STOP", "Matikan alarm, senter & tracking", "Stop"),
+            Triple("$code STATUS", "Cek baterai, GPS, Root & SIM", "Status"),
         )
 
         val dividerColor = ContextCompat.getColor(this, R.color.guarddroid_divider)
-        val primaryColor = ContextCompat.getColor(this, R.color.guarddroid_primary)
+
+        b.commandRootContainer.removeAllViews()
+        rootCommands.forEachIndexed { idx, (sms, desc, title) ->
+            b.commandRootContainer.addView(buildCommandPillRow(sms, desc, title))
+            if (idx < rootCommands.lastIndex) {
+                b.commandRootContainer.addView(buildInsetDivider(dividerColor))
+            }
+        }
 
         b.commandRowsContainer.removeAllViews()
-        commands.forEachIndexed { idx, (title, sms, desc) ->
-            b.commandRowsContainer.addView(
-                buildActionRow(
-                    title = title,
-                    subtitle = "$sms  •  $desc",
-                    cta = "Salin",
-                    ctaColor = primaryColor,
-                ) {
-                    copyText(title, sms, "Disalin: $sms")
-                }
-            )
-            if (idx < commands.lastIndex) {
+        emergencyCommands.forEachIndexed { idx, (sms, desc, title) ->
+            b.commandRowsContainer.addView(buildCommandPillRow(sms, desc, title))
+            if (idx < emergencyCommands.lastIndex) {
                 b.commandRowsContainer.addView(buildInsetDivider(dividerColor))
             }
         }
 
         if (prefs.pinEnabled && prefs.pin.trim().length >= 4) {
             b.txtPinNote.visibility = View.VISIBLE
-            b.txtPinNote.text = "Dari HP pinjaman yang belum terdaftar, selipkan PIN darurat Anda: $code ${prefs.pin.trim()}"
+            b.txtPinNote.text = "Dari HP tak dikenal, sisipkan PIN: $code ${prefs.pin.trim()} <PERINTAH>"
         } else {
             b.txtPinNote.visibility = View.GONE
         }
+    }
+
+    private fun buildCommandPillRow(sms: String, desc: String, label: String): LinearLayout {
+        val textPrimary = ContextCompat.getColor(this, R.color.guarddroid_text_primary)
+        val textSecondary = ContextCompat.getColor(this, R.color.guarddroid_text_secondary)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(60)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            isFocusable = true
+            setBackgroundResource(selectableBgRes())
+            setOnClickListener { copyText(label, sms, "Disalin: $sms") }
+        }
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(12)
+            }
+        }
+
+        val pill = TextView(this).apply {
+            text = sms
+            setTextColor(textPrimary)
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setBackgroundResource(R.drawable.bg_code_pill)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+
+        val descView = TextView(this).apply {
+            text = desc
+            setTextColor(textSecondary)
+            textSize = 12.5f
+            setPadding(0, dp(5), 0, 0)
+        }
+
+        col.addView(pill)
+        col.addView(descView)
+
+        val copyIcon = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_copy)
+            contentDescription = "Salin $sms"
+            imageTintList = ColorStateList.valueOf(textSecondary)
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+        }
+
+        row.addView(col)
+        row.addView(copyIcon)
+        return row
     }
 
     private fun refreshHistory() {

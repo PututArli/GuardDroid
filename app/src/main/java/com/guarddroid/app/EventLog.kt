@@ -52,7 +52,8 @@ object EventLog {
             "TEST_GPS" -> "Pemeriksaan lokasi"
             "TEST_SMS" -> "Pengiriman SMS uji"
             "TEST_RING" -> "Uji alarm"
-            "DATA_ON", "DATA_OFF", "WIFI_ON", "WIFI_OFF", "LOC_ON" -> "Kontrol jaringan/GPS"
+            "WAKE" -> "Kontrol penuh Root/Shizuku"
+            "DATA_ON", "DATA_OFF", "WIFI_ON", "WIFI_OFF", "LOC_ON", "LOC_OFF", "AIRPLANE_OFF" -> "Kontrol jaringan/GPS"
             else -> "Aktivitas"
         }
     }

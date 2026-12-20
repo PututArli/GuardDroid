@@ -112,20 +112,21 @@ Jika Anda juga menginstal GuardDroid di HP cadangan/keluarga (tanpa perlu settin
 Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
 1. **Khusus KernelSU / APatch (Wajib!):** KernelSU dan APatch **tidak memunculkan pop-up izin otomatis** saat aplikasi meminta root. Buka dulu aplikasi **KernelSU / APatch > tab Superuser > cari GuardDroid > aktifkan izin root** sebelum menguji di GuardDroid.
 2. **Khusus Magisk:** Pastikan GuardDroid tidak masuk ke dalam *DenyList* Magisk.
-3. Buka GuardDroid > tab **Pengaturan** > ketuk **Opsi lanjutan** > ketuk **Uji & Otorisasi Akses Root**.
-4. Jika muncul pop-up Magisk, pilih **Izinkan Selamanya (Grant Forever)**. GuardDroid akan menampilkan dialog konfirmasi `uid=0` beserta jalur biner `su` yang dipakai.
-5. Pastikan sakelar **Mode siaga latar belakang** (wajib agar SMS langsung diproses meski aplikasi ditutup), **Cadangan akses root**, dan (opsional) **Tolak Mode Pesawat otomatis** menyala, lalu ketuk **Simpan Perubahan**.
+3. Buka GuardDroid > tab **Pengaturan** > bagian **Kontrol Penuh Root & Shizuku** > ketuk **Otorisasi Root**.
+4. Jika muncul pop-up Magisk, pilih **Izinkan Selamanya (Grant Forever)**. GuardDroid otomatis mengaktifkan seluruh izin (SMS, Lokasi sepanjang waktu, Telepon, Bebas hemat baterai) sekaligus memverifikasi `uid=0`.
+5. Ketuk **Uji Nyalakan Radio** (coba matikan dulu GPS/Wi-Fi/Data di status bar HP Anda) untuk melihat langsung GPS, Data seluler, dan Wi-Fi menyala otomatis via Root.
+6. Pastikan sakelar **Auto nyalakan GPS**, **Auto nyalakan Data seluler**, **Auto nyalakan Wi-Fi**, **Siaga latar belakang**, dan (opsional) **Tolak Mode Pesawat otomatis** aktif, lalu ketuk **Simpan Pengaturan**.
 
-**Keunggulan Root dibanding Shizuku non-root:** setelah izin root diberikan permanen, **walaupun HP dimatikan atau di-restart oleh pencuri, begitu HP menyala kembali seluruh kontrol jarak jauh (nyalakan GPS, data, Wi-Fi, tolak Mode Pesawat, dan pelacakan) langsung aktif kembali secara otomatis** tanpa perlu menjalankan Shizuku ulang. Jika Anda juga memasang Shizuku (mode root), GuardDroid tetap aman karena otomatis mencoba Shizuku lalu langsung fallback ke `su`.
+**Keunggulan Root dibanding Shizuku non-root:** setelah izin root diberikan permanen, **walaupun HP dimatikan atau di-restart oleh pencuri, begitu HP menyala kembali seluruh kontrol jarak jauh (nyalakan GPS, data seluler, Wi-Fi, matikan Mode Pesawat & Hemat Baterai, dan ambil titik GPS baru secara langsung) langsung aktif kembali secara otomatis** tanpa perlu menjalankan Shizuku ulang.
 
 ---
 
 ## 1. Cara Instalasi APK di HP
 
-File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.6.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.6.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.7.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.7.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
 
 ### Opsi A: Instal Langsung di HP
-1. Unduh file `GuardDroid-v1.6.apk` dari halaman Releases (atau salin ke penyimpanan HP).
+1. Unduh file `GuardDroid-v1.7.apk` dari halaman Releases (atau salin ke penyimpanan HP).
 2. Buka file tersebut melalui File Manager di HP.
 3. Jika diminta, aktifkan izin **Instal aplikasi tidak dikenal (Install unknown apps)** untuk File Manager, lalu ketuk **Instal**.
 4. Jika Google Play Protect menampilkan peringatan aplikasi tidak dikenal, ketuk **Detail selengkapnya > Tetap instal**.
@@ -134,7 +135,7 @@ File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases Guar
 Instalasi lewat ADB secara otomatis menghindari blokir *Restricted Settings* pada Android 13 ke atas.
 
 ```powershell
-adb install -r "dist\GuardDroid-v1.6.apk"
+adb install -r "dist\GuardDroid-v1.7.apk"
 ```
 
 ---
@@ -245,7 +246,8 @@ Contoh di bawah menggunakan kode rahasia `GARUDA947` dan PIN darurat `4821`. Hur
 
 | Perintah dari Nomor Terpercaya | Perintah dari HP Pinjaman (Mode PIN Aktif) | Fungsi |
 |---|---|---|
-| `GARUDA947` | `GARUDA947 4821` | Menyalakan GPS/Data/Wi-Fi (jika Shizuku aktif) dan membalas tautan Google Maps, akurasi, alamat, baterai, dan jaringan |
+| `GARUDA947` | `GARUDA947 4821` | Menyalakan GPS, Data & Wi-Fi otomatis (via Root/Shizuku), menunggu GPS baru aktif, lalu membalas tautan Peta & Arah Google Maps |
+| `GARUDA947 WAKE` | `GARUDA947 4821 WAKE` | Kontrol penuh: matikan Mode Pesawat & Hemat Baterai, paksa nyalakan GPS + Data + Wi-Fi, lalu kirim lokasi GPS baru |
 | `GARUDA947 TRACK` | `GARUDA947 4821 TRACK` | Melacak berkala setiap 2 menit sebanyak 10 kali (20 menit) |
 | `GARUDA947 TRACK STOP` | `GARUDA947 4821 TRACK STOP` | Menghentikan pelacakan berkala |
 | `GARUDA947 RING` | `GARUDA947 4821 RING` | Membunyikan alarm keras + getar 30 detik (menembus mode senyap) |
@@ -253,12 +255,14 @@ Contoh di bawah menggunakan kode rahasia `GARUDA947` dan PIN darurat `4821`. Hur
 | `GARUDA947 MSG <teks>` | `GARUDA947 4821 MSG <teks>` | Menampilkan pesan darurat layar penuh di atas layar kunci + tombol panggil pemilik |
 | `GARUDA947 STOP` | `GARUDA947 4821 STOP` | Mematikan alarm, senter SOS, dan/atau menghentikan pelacakan berkala |
 | `GARUDA947 LOCK` | `GARUDA947 4821 LOCK` | Mengunci layar HP seketika (butuh Device Admin aktif) |
-| `GARUDA947 DATA ON` | `GARUDA947 4821 DATA ON` | Menyalakan data seluler (butuh Shizuku/root) |
-| `GARUDA947 DATA OFF` | `GARUDA947 4821 DATA OFF` | Mematikan data seluler (butuh Shizuku/root) |
-| `GARUDA947 WIFI ON` | `GARUDA947 4821 WIFI ON` | Menyalakan Wi-Fi (butuh Shizuku/root) |
-| `GARUDA947 WIFI OFF` | `GARUDA947 4821 WIFI OFF` | Mematikan Wi-Fi (butuh Shizuku/root) |
-| `GARUDA947 LOC ON` | `GARUDA947 4821 LOC ON` | Menyalakan GPS akurasi tinggi (butuh Shizuku/root) |
-| `GARUDA947 STATUS` | `GARUDA947 4821 STATUS` | Mengecek baterai, GPS, jaringan, Shizuku, Device Admin, izin latar belakang, dan info SIM |
+| `GARUDA947 DATA ON` | `GARUDA947 4821 DATA ON` | Menyalakan data seluler semua slot SIM (butuh Root/Shizuku) |
+| `GARUDA947 DATA OFF` | `GARUDA947 4821 DATA OFF` | Mematikan data seluler (butuh Root/Shizuku) |
+| `GARUDA947 WIFI ON` | `GARUDA947 4821 WIFI ON` | Menyalakan Wi-Fi (butuh Root/Shizuku) |
+| `GARUDA947 WIFI OFF` | `GARUDA947 4821 WIFI OFF` | Mematikan Wi-Fi (butuh Root/Shizuku) |
+| `GARUDA947 LOC ON` | `GARUDA947 4821 LOC ON` | Menyalakan GPS akurasi tinggi (butuh Root/Shizuku) |
+| `GARUDA947 LOC OFF` | `GARUDA947 4821 LOC OFF` | Mematikan GPS (butuh Root/Shizuku) |
+| `GARUDA947 AIRPLANE OFF` | `GARUDA947 4821 AIRPLANE OFF` | Mematikan Mode Pesawat (butuh Root/Shizuku) |
+| `GARUDA947 STATUS` | `GARUDA947 4821 STATUS` | Mengecek baterai, GPS, jaringan, Root/Shizuku, Device Admin, izin latar belakang, dan info SIM |
 | `GARUDA947 HELP` | `GARUDA947 4821 HELP` | Membalas ringkasan daftar perintah |
 
 ---

@@ -3,6 +3,7 @@ package com.guarddroid.app
 /** Commands the owner can send by SMS. Every command requires the secret code. */
 enum class Command {
     LOCATE,
+    WAKE,
     TRACK,
     TRACK_STOP,
     DATA_ON,
@@ -10,6 +11,8 @@ enum class Command {
     WIFI_ON,
     WIFI_OFF,
     LOC_ON,
+    LOC_OFF,
+    AIRPLANE_OFF,
     RING,
     FLASH,
     MSG,
@@ -41,11 +44,16 @@ object CommandRouter {
             rest.contains("TRACK") -> Command.TRACK
             hasToken(rest, "MSG") || hasToken(rest, "PESAN") -> Command.MSG
             hasToken(rest, "FLASH") || hasToken(rest, "SENTER") -> Command.FLASH
+            hasToken(rest, "WAKE") || rest.contains("ALL ON") || rest.contains("ALLON") ||
+                rest.contains("FULL ON") || hasToken(rest, "HIDUPKAN") -> Command.WAKE
+            rest.contains("AIRPLANE OFF") || rest.contains("AIRPLANEOFF") || rest.contains("PESAWAT OFF") ->
+                Command.AIRPLANE_OFF
             rest.contains("DATA OFF") || rest.contains("DATAOFF") -> Command.DATA_OFF
             rest.contains("DATA ON") || rest.contains("DATAON") || rest == "DATA" -> Command.DATA_ON
             rest.contains("WIFI OFF") || rest.contains("WIFIOFF") -> Command.WIFI_OFF
             rest.contains("WIFI ON") || rest.contains("WIFION") || rest == "WIFI" -> Command.WIFI_ON
-            rest.contains("LOC ON") || rest.contains("LOCON") -> Command.LOC_ON
+            rest.contains("LOC OFF") || rest.contains("LOCOFF") || rest.contains("GPS OFF") -> Command.LOC_OFF
+            rest.contains("LOC ON") || rest.contains("LOCON") || rest.contains("GPS ON") -> Command.LOC_ON
             rest.contains("LOCK") -> Command.LOCK
             rest.contains("STOP") || rest.contains("SILENCE") -> Command.STOP
             rest.contains("RING") || rest.contains("ALARM") -> Command.RING

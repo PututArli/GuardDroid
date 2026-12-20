@@ -13,7 +13,7 @@
         android:layout_weight="1">
 
         <!-- =============================================================== -->
-        <!-- TAB 1: BERANDA (Production Readiness & Emergency Actions)       -->
+        <!-- TAB 1: BERANDA (Visual Status Cards + 2x2 Quick Grid)           -->
         <!-- =============================================================== -->
         <ScrollView
             android:id="@+id/pageHome"
@@ -26,449 +26,530 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="18dp"
                 android:paddingBottom="28dp">
 
-                <!-- Hero Protection Status -->
+                <!-- App Header -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="24dp"
-                    android:paddingBottom="18dp">
+                    android:paddingHorizontal="4dp"
+                    android:paddingBottom="14dp">
 
-                    <ImageView
-                        android:id="@+id/imgHeroShield"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="16dp"
-                        android:contentDescription="Status perlindungan GuardDroid"
-                        android:src="@drawable/ic_guarddroid_emblem" />
-
-                    <LinearLayout
+                    <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:text="GuardDroid"
+                        android:textColor="@color/guarddroid_text_primary"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
 
-                        <TextView
-                            android:id="@+id/txtHeroTitle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Memeriksa perangkat..."
-                            android:textColor="@color/guarddroid_text_primary"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/txtHeroSubtitle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:lineSpacingExtra="2dp"
-                            android:text="Menyiapkan perlindungan pelacakan SMS."
-                            android:textColor="@color/guarddroid_text_secondary"
-                            android:textSize="14sp" />
-                    </LinearLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnEmergencyGuide"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="Panduan"
+                        app:icon="@drawable/ic_info"
+                        app:iconSize="18dp" />
                 </LinearLayout>
 
-                <!-- Dynamic Setup Checklist (Hidden automatically once complete) -->
+                <!-- Hero Protection Status Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:id="@+id/imgHeroShield"
+                                android:layout_width="46dp"
+                                android:layout_height="46dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="Status perlindungan"
+                                android:src="@drawable/ic_guarddroid_emblem" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/txtHeroTitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Memeriksa..."
+                                    android:textColor="@color/guarddroid_text_primary"
+                                    android:textSize="20sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/txtHeroSubtitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="Menyiapkan perlindungan SMS"
+                                    android:textColor="@color/guarddroid_text_secondary"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Compact Glanceable Status Pills -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/pillWatchdog"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_pill_ok"
+                                android:paddingHorizontal="12dp"
+                                android:paddingVertical="6dp"
+                                android:text="Siaga Aktif"
+                                android:textColor="@color/guarddroid_status_ok"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/pillRoot"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_pill_warn"
+                                android:paddingHorizontal="12dp"
+                                android:paddingVertical="6dp"
+                                android:text="Root"
+                                android:textColor="@color/guarddroid_status_warn"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/pillOffline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_pill_ok"
+                                android:paddingHorizontal="12dp"
+                                android:paddingVertical="6dp"
+                                android:text="Anti-Offline"
+                                android:textColor="@color/guarddroid_status_ok"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Dynamic Setup Checklist Card (Auto-hidden once setup is complete) -->
                 <LinearLayout
                     android:id="@+id/sectionTodo"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:paddingHorizontal="20dp"
-                        android:paddingTop="4dp"
+                        android:paddingHorizontal="4dp"
                         android:paddingBottom="8dp"
-                        android:text="Perlu diselesaikan"
+                        android:text="Perlu dilengkapi"
                         android:textColor="@color/guarddroid_status_warn"
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/guarddroid_divider" />
-
-                    <LinearLayout
-                        android:id="@+id/todoListContainer"
+                    <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@color/guarddroid_surface"
-                        android:orientation="vertical" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/guarddroid_divider" />
-                </LinearLayout>
-
-                <!-- Primary Real-World Emergency Preparedness Actions -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="16dp"
-                    android:paddingBottom="6dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnEmergencyGuide"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="10dp"
-                        android:layout_weight="1"
-                        android:minHeight="48dp"
-                        android:text="Panduan Hilang"
-                        app:cornerRadius="8dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnShareCard"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:minHeight="48dp"
-                        android:text="Bagikan Kontak"
-                        app:cornerRadius="8dp"
-                        app:strokeColor="@color/guarddroid_divider" />
-                </LinearLayout>
-
-                <!-- Active Protection Summary -->
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="18dp"
-                    android:paddingBottom="8dp"
-                    android:text="Ringkasan perlindungan"
-                    android:textColor="@color/guarddroid_text_secondary"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:id="@+id/rowSummaryCode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="62dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="20dp"
-                        android:paddingVertical="12dp">
+                        app:cardBackgroundColor="@color/guarddroid_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/guarddroid_card_stroke"
+                        app:strokeWidth="1dp">
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:id="@+id/todoListContainer"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:orientation="vertical" />
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- 2x2 Visual Quick Status Grid -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="horizontal">
+
+                    <!-- Tile 1: Kode SMS -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/rowSummaryCode"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:cardBackgroundColor="@color/guarddroid_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/guarddroid_card_stroke"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="104dp"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="Kode SMS"
+                                android:src="@drawable/ic_key"
+                                app:tint="@color/guarddroid_primary" />
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Kode pelacakan SMS"
-                                android:textColor="@color/guarddroid_text_primary"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:layout_marginTop="12dp"
+                                android:text="Kode SMS"
+                                android:textColor="@color/guarddroid_text_secondary"
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/valSummaryCode"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
                                 android:text="Belum diatur"
-                                android:textColor="@color/guarddroid_text_secondary"
-                                android:textSize="13sp" />
+                                android:textColor="@color/guarddroid_text_primary"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
                         </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="Atur kode"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="@color/guarddroid_text_secondary" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="20dp"
-                        android:background="@color/guarddroid_divider" />
-
-                    <LinearLayout
+                    <!-- Tile 2: Kontak Darurat -->
+                    <com.google.android.material.card.MaterialCardView
                         android:id="@+id/rowSummaryContacts"
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:clickable="true"
                         android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="62dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="20dp"
-                        android:paddingVertical="12dp">
+                        app:cardBackgroundColor="@color/guarddroid_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/guarddroid_card_stroke"
+                        app:strokeWidth="1dp">
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:minHeight="104dp"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="Kontak"
+                                android:src="@drawable/ic_contacts"
+                                app:tint="@color/guarddroid_primary" />
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Kontak darurat"
-                                android:textColor="@color/guarddroid_text_primary"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:layout_marginTop="12dp"
+                                android:text="Kontak &amp; PIN"
+                                android:textColor="@color/guarddroid_text_secondary"
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/valSummaryContacts"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Belum ditambahkan"
-                                android:textColor="@color/guarddroid_text_secondary"
-                                android:textSize="13sp" />
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Belum diatur"
+                                android:textColor="@color/guarddroid_text_primary"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
                         </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="Atur kontak"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="@color/guarddroid_text_secondary" />
-                    </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="20dp"
-                        android:background="@color/guarddroid_divider" />
-
-                    <LinearLayout
-                        android:id="@+id/rowSummaryAdmin"
-                        android:layout_width="match_parent"
+                    <!-- Tile 3: Kontrol Root / Shizuku -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/rowSummaryRoot"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
                         android:clickable="true"
                         android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="62dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="20dp"
-                        android:paddingVertical="12dp">
+                        app:cardBackgroundColor="@color/guarddroid_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/guarddroid_card_stroke"
+                        app:strokeWidth="1dp">
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:minHeight="104dp"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="Kontrol Root"
+                                android:src="@drawable/ic_bolt"
+                                app:tint="@color/guarddroid_primary" />
 
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Anti-hapus &amp; kunci jarak jauh"
+                                android:layout_marginTop="12dp"
+                                android:text="Kontrol Root"
+                                android:textColor="@color/guarddroid_text_secondary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/valSummaryRoot"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Atur sekarang"
                                 android:textColor="@color/guarddroid_text_primary"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Tile 4: Anti-Hapus / Device Admin -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/rowSummaryAdmin"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:cardBackgroundColor="@color/guarddroid_surface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/guarddroid_card_stroke"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="104dp"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="Anti-hapus"
+                                android:src="@drawable/ic_lock"
+                                app:tint="@color/guarddroid_primary" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:text="Anti-Hapus"
+                                android:textColor="@color/guarddroid_text_secondary"
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/valSummaryAdmin"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
                                 android:text="Belum aktif"
-                                android:textColor="@color/guarddroid_text_secondary"
-                                android:textSize="13sp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/actionSummaryAdmin"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Aktifkan"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="20dp"
-                        android:background="@color/guarddroid_divider" />
-
-                    <LinearLayout
-                        android:id="@+id/rowSummarySim"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="62dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="20dp"
-                        android:paddingVertical="12dp">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="Kartu SIM terlindungi"
                                 android:textColor="@color/guarddroid_text_primary"
                                 android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- Secondary System Status Card (SIM + Permissions) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/rowSummarySim"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="12dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="Kartu SIM"
+                                android:src="@drawable/ic_sim"
+                                app:tint="@color/guarddroid_text_secondary" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Kartu SIM"
+                                android:textColor="@color/guarddroid_text_primary"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <TextView
                                 android:id="@+id/valSummarySim"
-                                android:layout_width="match_parent"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="Memeriksa..."
+                                android:layout_marginEnd="6dp"
                                 android:textColor="@color/guarddroid_text_secondary"
                                 android:textSize="13sp" />
+
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:contentDescription="Detail SIM"
+                                android:src="@drawable/ic_chevron_right"
+                                app:tint="@color/guarddroid_text_secondary" />
                         </LinearLayout>
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="Detail kartu SIM"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="@color/guarddroid_text_secondary" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="20dp"
-                        android:background="@color/guarddroid_divider" />
-
-                    <LinearLayout
-                        android:id="@+id/rowSummaryOffline"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="62dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="20dp"
-                        android:paddingVertical="12dp">
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="50dp"
+                            android:background="@color/guarddroid_divider" />
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:id="@+id/rowSystemPermissions"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="12dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="Izin sistem"
+                                android:src="@drawable/ic_info"
+                                app:tint="@color/guarddroid_text_secondary" />
 
                             <TextView
-                                android:layout_width="match_parent"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:text="Perlindungan saat offline &amp; mati"
+                                android:layout_weight="1"
+                                android:text="Izin sistem"
                                 android:textColor="@color/guarddroid_text_primary"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
 
                             <TextView
-                                android:id="@+id/valSummaryOffline"
-                                android:layout_width="match_parent"
+                                android:id="@+id/valPermissionsCount"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="Simpan lokasi terakhir &amp; kirim otomatis saat nyala/online"
+                                android:layout_marginEnd="6dp"
                                 android:textColor="@color/guarddroid_text_secondary"
                                 android:textSize="13sp" />
+
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:contentDescription="Kelola izin"
+                                android:src="@drawable/ic_chevron_right"
+                                app:tint="@color/guarddroid_text_secondary" />
                         </LinearLayout>
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="Info perlindungan offline"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="@color/guarddroid_text_secondary" />
                     </LinearLayout>
-                </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <!-- Quiet secondary access to system permissions -->
-                <LinearLayout
-                    android:id="@+id/rowSystemPermissions"
+                <!-- Share Recovery Card CTA -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShareCard"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:background="@color/guarddroid_surface"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="?attr/selectableItemBackground"
-                    android:gravity="center_vertical"
-                    android:minHeight="56dp"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="12dp">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Kelola izin perangkat"
-                        android:textColor="@color/guarddroid_text_primary"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/valPermissionsCount"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:textColor="@color/guarddroid_text_secondary"
-                        android:textSize="13sp" />
-
-                    <ImageView
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:contentDescription="Buka izin perangkat"
-                        android:src="@drawable/ic_chevron_right"
-                        app:tint="@color/guarddroid_text_secondary" />
-                </LinearLayout>
+                    android:minHeight="50dp"
+                    android:text="Bagikan Kartu Darurat ke Kontak"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/guarddroid_card_stroke" />
             </LinearLayout>
         </ScrollView>
 
         <!-- =============================================================== -->
-        <!-- TAB 2: PETA (Live Map + Lost-Phone SMS Tracker + Google Maps)   -->
+        <!-- TAB 2: PETA (Clean Map Canvas + Google Maps Turn-by-Turn)       -->
         <!-- =============================================================== -->
         <ScrollView
             android:id="@+id/pageMap"
@@ -482,6 +563,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="18dp"
                 android:paddingBottom="28dp">
 
                 <LinearLayout
@@ -489,33 +572,17 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="20dp"
+                    android:paddingHorizontal="4dp"
                     android:paddingBottom="12dp">
 
-                    <LinearLayout
+                    <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Peta &amp; Navigasi"
-                            android:textColor="@color/guarddroid_text_primary"
-                            android:textSize="24sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/txtMapSubtitle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Lihat posisi HP ini, atau tempel SMS balasan untuk melacak HP yang hilang."
-                            android:textColor="@color/guarddroid_text_secondary"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                        android:text="Peta"
+                        android:textColor="@color/guarddroid_text_primary"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRefreshMap"
@@ -523,221 +590,209 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
-                        android:text="Perbarui" />
+                        android:text="Perbarui GPS" />
                 </LinearLayout>
 
-                <!-- Interactive Map Canvas (Google Maps SDK when key set, interactive WebView map otherwise) -->
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <FrameLayout
+                <!-- Rounded Map Card -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="310dp"
-                    android:background="@color/guarddroid_surface_subtle">
+                    app:cardBackgroundColor="@color/guarddroid_surface_subtle"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
 
-                    <androidx.fragment.app.FragmentContainerView
-                        android:id="@+id/googleMapContainer"
+                    <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:visibility="gone" />
+                        android:layout_height="match_parent">
 
-                    <WebView
-                        android:id="@+id/webMapView"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
-
-                    <ProgressBar
-                        android:id="@+id/progressMap"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:visibility="gone" />
-                </FrameLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <!-- Selected Coordinate Summary & Turn-by-Turn Navigation -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="16dp">
-
-                    <TextView
-                        android:id="@+id/txtMapTargetTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Lokasi perangkat belum dimuat"
-                        android:textColor="@color/guarddroid_text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/txtMapTargetMeta"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:lineSpacingExtra="3dp"
-                        android:text="Ketuk Perbarui untuk mendeteksi posisi GPS saat ini, atau tempel SMS lokasi HP yang hilang di bawah."
-                        android:textColor="@color/guarddroid_text_secondary"
-                        android:textSize="13sp" />
-
-                    <!-- Travel Mode Selector (Motor / Mobil / Jalan) -->
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleNavMode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        app:checkedButton="@id/btnModeMotor"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnModeMotor"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Motor"
-                            app:strokeColor="@color/guarddroid_divider" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnModeCar"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Mobil"
-                            app:strokeColor="@color/guarddroid_divider" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnModeWalk"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Jalan"
-                            app:strokeColor="@color/guarddroid_divider" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnNavigateGoogleMaps"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:enabled="false"
-                        android:minHeight="52dp"
-                        android:text="Ikuti Arah di Google Maps"
-                        app:cornerRadius="8dp" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <!-- Track Lost Phone from Received SMS -->
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="20dp"
-                    android:paddingBottom="4dp"
-                    android:text="Melacak HP lain yang hilang? (Dari SMS balasan)"
-                    android:textColor="@color/guarddroid_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="20dp"
-                    android:paddingBottom="8dp"
-                    android:lineSpacingExtra="2dp"
-                    android:text="Kirim SMS kode rahasia ke nomor HP yang hilang, salin SMS balasannya, lalu ketuk Tempel di bawah untuk melihat jarak dan membuka navigasi."
-                    android:textColor="@color/guarddroid_text_secondary"
-                    android:textSize="12.5sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="16dp">
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/layoutSmsTrackInput"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:hint="Tempel isi SMS lokasi atau tautan Maps"
-                        app:helperText="Otomatis membaca koordinat dari balasan SMS GuardDroid lalu membuka rute arah">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/editSmsTrackInput"
+                        <androidx.fragment.app.FragmentContainerView
+                            android:id="@+id/googleMapContainer"
                             android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:visibility="gone" />
+
+                        <WebView
+                            android:id="@+id/webMapView"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <ProgressBar
+                            android:id="@+id/progressMap"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:gravity="top"
-                            android:inputType="textMultiLine"
-                            android:minLines="2" />
-                    </com.google.android.material.textfield.TextInputLayout>
+                            android:layout_gravity="center"
+                            android:visibility="gone" />
+                    </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Target Coordinates & Navigation Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/txtMapTargetTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Lokasi belum dimuat"
+                            android:textColor="@color/guarddroid_text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtMapTargetMeta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text="Ketuk Perbarui GPS atau tempel SMS balasan di bawah."
+                            android:textColor="@color/guarddroid_text_secondary"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/toggleNavMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            app:checkedButton="@id/btnModeMotor"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnModeMotor"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:text="Motor"
+                                app:strokeColor="@color/guarddroid_card_stroke" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnModeCar"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:text="Mobil"
+                                app:strokeColor="@color/guarddroid_card_stroke" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnModeWalk"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:text="Jalan"
+                                app:strokeColor="@color/guarddroid_card_stroke" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnPasteSmsTrack"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
+                            android:id="@+id/btnNavigateGoogleMaps"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="10dp"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Tempel"
-                            app:cornerRadius="8dp"
-                            app:strokeColor="@color/guarddroid_divider" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnPlotSmsTrack"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Tampilkan di Peta"
-                            app:cornerRadius="8dp"
-                            app:strokeColor="@color/guarddroid_divider" />
+                            android:layout_marginTop="12dp"
+                            android:enabled="false"
+                            android:minHeight="52dp"
+                            android:text="Ikuti Arah di Google Maps"
+                            app:cornerRadius="12dp"
+                            app:icon="@drawable/ic_nav_arrow"
+                            app:iconGravity="textStart" />
                     </LinearLayout>
-                </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                <View
+                <!-- Track Lost Phone from SMS Card -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Lacak HP Lain dari SMS"
+                            android:textColor="@color/guarddroid_text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/layoutSmsTrackInput"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:hint="Tempel SMS lokasi atau link Maps">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/editSmsTrackInput"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top"
+                                android:inputType="textMultiLine"
+                                android:minLines="2" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPasteSmsTrack"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:text="Tempel"
+                                app:cornerRadius="12dp"
+                                app:strokeColor="@color/guarddroid_card_stroke" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnPlotSmsTrack"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:text="Lihat di Peta"
+                                app:cornerRadius="12dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </ScrollView>
 
         <!-- =============================================================== -->
-        <!-- TAB 2: PERINTAH (Recovery Guide + SMS Commands + Activity)      -->
+        <!-- TAB 3: PERINTAH (Scannable Monospace Command Pills + Timeline)  -->
         <!-- =============================================================== -->
         <ScrollView
             android:id="@+id/pageCommands"
@@ -751,158 +806,162 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="18dp"
                 android:paddingBottom="28dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="22dp"
-                    android:paddingBottom="14dp">
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp"
+                    android:paddingBottom="10dp">
 
                     <TextView
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="Perintah &amp; Panduan"
+                        android:layout_weight="1"
+                        android:text="Perintah SMS"
                         android:textColor="@color/guarddroid_text_primary"
                         android:textSize="24sp"
                         android:textStyle="bold" />
 
-                    <TextView
-                        android:layout_width="match_parent"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCommandsGuide"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:lineSpacingExtra="2dp"
-                        android:text="Saat HP ini hilang, ambil HP lain (kontak darurat), buka aplikasi SMS biasa, lalu kirim teks di bawah ke nomor HP ini. HP ini otomatis membalas tautan Google Maps."
-                        android:textColor="@color/guarddroid_text_secondary"
-                        android:textSize="14sp" />
+                        android:minHeight="48dp"
+                        android:text="Cara Pakai" />
                 </LinearLayout>
 
-                <!-- Built-in Real-World Scenarios Summary -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="20dp"
-                    android:layout_marginBottom="16dp"
-                    android:background="@color/guarddroid_surface_subtle"
-                    android:orientation="vertical"
-                    android:padding="14dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Ringkasan alur melacak HP yang hilang"
-                        android:textColor="@color/guarddroid_text_primary"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:lineSpacingExtra="3dp"
-                        android:text="1. Dari HP lain (tidak butuh Shizuku/root, bahkan tanpa instal GuardDroid), kirim SMS biasa berisi kode rahasia Anda ke nomor HP ini.\n2. Tunggu 10-30 detik: HP ini otomatis menyalakan GPS/Data (jika root/Shizuku aktif) dan membalas tautan Peta &amp; Arah Google Maps.\n3. Ketuk tautan Arah di SMS balasan untuk langsung mengikuti rute Google Maps, atau tempel SMS balasannya di tab Peta.\n4. Jika HP sempat dimatikan/direstart: pada HP yang sudah Root (izin permanen Magisk/KernelSU), semua kontrol langsung aktif lagi otomatis begitu HP hidup kembali."
-                        android:textColor="@color/guarddroid_text_secondary"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <!-- Tappable SMS command rows -->
-                <LinearLayout
-                    android:id="@+id/commandRowsContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
+                <!-- Optional compact PIN reminder pill -->
                 <TextView
                     android:id="@+id/txtPinNote"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="20dp"
-                    android:layout_marginTop="12dp"
-                    android:background="@color/guarddroid_surface_subtle"
-                    android:lineSpacingExtra="2dp"
-                    android:padding="12dp"
-                    android:textColor="@color/guarddroid_text_secondary"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_code_pill"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp"
+                    android:textColor="@color/guarddroid_text_primary"
                     android:textSize="13sp"
                     android:visibility="gone" />
 
-                <!-- Copy Guide + Optional Verify Device menu -->
+                <!-- Card: Lokasi & Kontrol Root -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="4dp"
+                    android:paddingBottom="8dp"
+                    android:text="Lokasi &amp; Kontrol Root"
+                    android:textColor="@color/guarddroid_text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:id="@+id/commandRootContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Card: Darurat & Keamanan -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="4dp"
+                    android:paddingTop="18dp"
+                    android:paddingBottom="8dp"
+                    android:text="Darurat &amp; Keamanan"
+                    android:textColor="@color/guarddroid_text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:id="@+id/commandRowsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Action Buttons -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="16dp">
+                    android:layout_marginTop="16dp"
+                    android:orientation="horizontal">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCopyAllCommands"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:text="Salin Panduan"
+                        app:cornerRadius="12dp" />
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCopyAllCommands"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="10dp"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Salin Panduan"
-                            app:cornerRadius="8dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnVerifyDevice"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Verifikasi"
-                            app:cornerRadius="8dp"
-                            app:strokeColor="@color/guarddroid_divider" />
-                    </LinearLayout>
-
-                    <ProgressBar
-                        android:id="@+id/progressVerify"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnVerifyDevice"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:indeterminate="true"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/txtVerifyResult"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:background="@color/guarddroid_surface_subtle"
-                        android:lineSpacingExtra="3dp"
-                        android:padding="12dp"
-                        android:textColor="@color/guarddroid_text_primary"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:text="Uji Perangkat"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/guarddroid_card_stroke" />
                 </LinearLayout>
 
-                <!-- Human Activity Timeline -->
+                <ProgressBar
+                    android:id="@+id/progressVerify"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:indeterminate="true"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/txtVerifyResult"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_code_pill"
+                    android:lineSpacingExtra="3dp"
+                    android:padding="14dp"
+                    android:textColor="@color/guarddroid_text_primary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <!-- Recent Activity Card -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="20dp"
+                    android:paddingHorizontal="4dp"
+                    android:paddingTop="18dp"
                     android:paddingBottom="4dp">
 
                     <TextView
@@ -923,27 +982,26 @@
                         android:text="Bersihkan" />
                 </LinearLayout>
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <LinearLayout
-                    android:id="@+id/historyListContainer"
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical" />
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
+                    <LinearLayout
+                        android:id="@+id/historyListContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </ScrollView>
 
         <!-- =============================================================== -->
-        <!-- TAB 3: PENGATURAN                                               -->
+        <!-- TAB 4: PENGATURAN (Spacious Cards + Dedicated Root Control)     -->
         <!-- =============================================================== -->
         <ScrollView
             android:id="@+id/pageSettings"
@@ -957,420 +1015,473 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="18dp"
                 android:paddingBottom="28dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="22dp"
-                    android:paddingBottom="12dp"
+                    android:paddingHorizontal="4dp"
+                    android:paddingBottom="14dp"
                     android:text="Pengaturan"
                     android:textColor="@color/guarddroid_text_primary"
                     android:textSize="24sp"
                     android:textStyle="bold" />
 
+                <!-- Card 1: Akses SMS -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="4dp"
+                    android:paddingHorizontal="4dp"
                     android:paddingBottom="8dp"
-                    android:text="Keamanan &amp; akses"
+                    android:text="Akses SMS"
                     android:textColor="@color/guarddroid_text_secondary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="16dp">
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
 
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/layoutCode"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Kode rahasia SMS"
-                        app:helperText="Minimal 4 karakter tanpa spasi (misal GARUDA947)">
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/editCode"
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/layoutCode"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textNoSuggestions"
-                            android:minHeight="48dp" />
-                    </com.google.android.material.textfield.TextInputLayout>
+                            android:hint="Kode rahasia SMS"
+                            app:helperText="Minimal 4 karakter tanpa spasi">
 
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/layoutTrusted"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:hint="Kontak darurat (satu nomor per baris)"
-                        app:helperText="Nomor pertama menerima peringatan ganti SIM, daya mati &amp; baterai lemah">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/editCode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textNoSuggestions"
+                                android:minHeight="48dp" />
+                        </com.google.android.material.textfield.TextInputLayout>
 
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/editTrusted"
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/layoutTrusted"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:gravity="top"
-                            android:inputType="textMultiLine|phone"
-                            android:minLines="2" />
-                    </com.google.android.material.textfield.TextInputLayout>
+                            android:layout_marginTop="14dp"
+                            android:hint="Kontak darurat (1 nomor per baris)">
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchPin"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:minHeight="48dp"
-                        android:text="Izinkan lacak dari HP lain pakai PIN"
-                        android:textColor="@color/guarddroid_text_primary" />
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/editTrusted"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top"
+                                android:inputType="textMultiLine|phone"
+                                android:minLines="2" />
+                        </com.google.android.material.textfield.TextInputLayout>
 
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/layoutPin"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:hint="PIN darurat (minimal 4 karakter)"
-                        android:visibility="gone"
-                        app:helperText="Digunakan jika mengirim SMS dari nomor yang belum terdaftar">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/editPin"
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchPin"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textNoSuggestions"
-                            android:minHeight="48dp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                </LinearLayout>
+                            android:layout_marginTop="12dp"
+                            android:minHeight="48dp"
+                            android:text="Izinkan lacak pakai PIN"
+                            android:textColor="@color/guarddroid_text_primary" />
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/layoutPin"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:hint="PIN darurat (min. 4 karakter)"
+                            android:visibility="gone">
 
-                <!-- Automatic Protection (including shutdown & boot alerts) -->
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/editPin"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textNoSuggestions"
+                                android:minHeight="48dp" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Card 2: Kontrol Penuh Root & Shizuku (Prominent & Clean) -->
                 <TextView
+                    android:id="@+id/headerRootControl"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="20dp"
+                    android:paddingHorizontal="4dp"
                     android:paddingTop="20dp"
                     android:paddingBottom="8dp"
-                    android:text="Perlindungan otomatis"
+                    android:text="Kontrol Penuh Root &amp; Shizuku"
                     android:textColor="@color/guarddroid_text_secondary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardRootControl"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="6dp">
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchBgGuard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Mode siaga latar belakang (respons SMS saat app ditutup)"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchAntiAirplane"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Tolak Mode Pesawat otomatis (butuh Root/Shizuku)"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchRing"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Bunyikan alarm keras saat perintah RING"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchSim"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Kirim lokasi jika kartu SIM diganti"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchShutdown"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Kirim lokasi terakhir saat HP akan dimatikan"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchBoot"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Kirim lokasi otomatis setiap HP menyala kembali"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchIntruder"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Kirim lokasi jika 3x salah buka kunci layar"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchBattery"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Kirim lokasi otomatis saat baterai hampir habis"
-                        android:textColor="@color/guarddroid_text_primary" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <!-- Collapsible Advanced Options -->
-                <LinearLayout
-                    android:id="@+id/rowAdvancedToggle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:background="@color/guarddroid_surface"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:foreground="?attr/selectableItemBackground"
-                    android:gravity="center_vertical"
-                    android:minHeight="62dp"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="20dp"
-                    android:paddingVertical="12dp">
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:orientation="vertical"
+                        android:padding="16dp">
 
-                        <TextView
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Opsi lanjutan"
-                            android:textColor="@color/guarddroid_text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/badgeRootState"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_pill_warn"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="4dp"
+                                android:text="Belum Aktif"
+                                android:textColor="@color/guarddroid_status_warn"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="1dp"
+                                android:layout_weight="1" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnShizukuGuide"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="Panduan" />
+                        </LinearLayout>
 
                         <TextView
+                            android:id="@+id/txtShizukuStatusAdv"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="Nyalakan GPS/data jarak jauh via Shizuku, mode senyap SMS, izin sistem"
+                            android:layout_marginTop="6dp"
                             android:textColor="@color/guarddroid_text_secondary"
                             android:textSize="13sp" />
-                    </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/txtAdvancedAction"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Buka"
-                        android:textColor="@color/guarddroid_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
 
-                <LinearLayout
-                    android:id="@+id/panelAdvanced"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/guarddroid_surface"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingBottom="16dp"
-                    android:visibility="gone">
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnTestRoot"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:text="Otorisasi Root"
+                                app:cornerRadius="12dp" />
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginBottom="12dp"
-                        android:background="@color/guarddroid_divider" />
-
-                    <TextView
-                        android:id="@+id/txtShizukuStatusAdv"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:lineSpacingExtra="2dp"
-                        android:textColor="@color/guarddroid_text_secondary"
-                        android:textSize="13sp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="horizontal">
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnTestRootRadios"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:text="Uji Nyalakan Radio"
+                                app:cornerRadius="12dp"
+                                app:strokeColor="@color/guarddroid_card_stroke" />
+                        </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnShizukuConnect"
                             style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
+                            android:layout_marginTop="8dp"
                             android:minHeight="48dp"
                             android:text="Hubungkan Shizuku"
-                            app:cornerRadius="8dp"
-                            app:strokeColor="@color/guarddroid_divider" />
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/guarddroid_card_stroke" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnShizukuGuide"
+                            android:id="@+id/btnShizukuGrant"
                             style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_marginTop="8dp"
                             android:minHeight="48dp"
-                            android:text="Panduan"
-                            app:cornerRadius="8dp"
-                            app:strokeColor="@color/guarddroid_divider" />
+                            android:text="Aktifkan Semua Izin Otomatis"
+                            android:visibility="gone"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/guarddroid_card_stroke" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginVertical="12dp"
+                            android:background="@color/guarddroid_divider" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchAutoLoc"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Auto nyalakan GPS"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchAutoData"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Auto nyalakan Data seluler"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchAutoWifi"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Auto nyalakan Wi-Fi"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchAntiAirplane"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Tolak Mode Pesawat otomatis"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchStealthWipe"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Hapus SMS perintah masuk"
+                            android:textColor="@color/guarddroid_text_primary" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTestRoot"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:text="Uji &amp; Otorisasi Akses Root (Magisk/KernelSU)"
-                        app:cornerRadius="8dp"
-                        app:strokeColor="@color/guarddroid_divider" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnShizukuGrant"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:text="Izinkan semua akses otomatis via Shizuku/Root"
-                        android:visibility="gone"
-                        app:cornerRadius="8dp" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchAutoLoc"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:minHeight="48dp"
-                        android:text="Nyalakan GPS otomatis saat dilacak"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchAutoData"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Nyalakan data seluler otomatis"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchAutoWifi"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Nyalakan Wi-Fi otomatis (akurasi dalam ruangan)"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchStealthWipe"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Hapus SMS perintah dari kotak masuk"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchShizuku"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Aktifkan integrasi Shizuku"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchRoot"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="Cadangan akses root jika tersedia"
-                        android:textColor="@color/guarddroid_text_primary" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnOpenAppSettings"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:minHeight="48dp"
-                        android:text="Buka Info Aplikasi Android"
-                        app:cornerRadius="8dp"
-                        app:strokeColor="@color/guarddroid_divider" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/guarddroid_divider" />
-
-                <LinearLayout
+                <!-- Card 3: Perlindungan Otomatis -->
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="20dp"
-                    android:paddingTop="18dp">
+                    android:paddingHorizontal="4dp"
+                    android:paddingTop="20dp"
+                    android:paddingBottom="8dp"
+                    android:text="Perlindungan Otomatis"
+                    android:textColor="@color/guarddroid_text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSave"
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="52dp"
-                        android:text="Simpan Perubahan"
-                        app:cornerRadius="8dp" />
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="8dp">
 
-                    <TextView
-                        android:id="@+id/txtSaveFeedback"
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBgGuard"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Siaga latar belakang"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchRing"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Alarm jarak jauh (RING)"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchSim"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Deteksi ganti kartu SIM"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchShutdown"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Lapor lokasi saat HP mati"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBoot"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Lapor lokasi saat HP menyala"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchIntruder"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Deteksi 3x salah sandi layar"
+                            android:textColor="@color/guarddroid_text_primary" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchBattery"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="Peringatan baterai lemah"
+                            android:textColor="@color/guarddroid_text_primary" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Collapsible System Details -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:cardBackgroundColor="@color/guarddroid_surface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/guarddroid_card_stroke"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:textColor="@color/guarddroid_text_secondary"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
-                </LinearLayout>
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/rowAdvancedToggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="12dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Opsi sistem lanjutan"
+                                android:textColor="@color/guarddroid_text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/txtAdvancedAction"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Buka"
+                                android:textColor="@color/guarddroid_primary"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/panelAdvanced"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="16dp"
+                            android:paddingBottom="16dp"
+                            android:visibility="gone">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:layout_marginBottom="8dp"
+                                android:background="@color/guarddroid_divider" />
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switchShizuku"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="Gunakan integrasi Shizuku"
+                                android:textColor="@color/guarddroid_text_primary" />
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switchRoot"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="Gunakan akses Root (su)"
+                                android:textColor="@color/guarddroid_text_primary" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnOpenAppSettings"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:minHeight="48dp"
+                                android:text="Info Aplikasi Android"
+                                app:cornerRadius="12dp"
+                                app:strokeColor="@color/guarddroid_card_stroke" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Save Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSave"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:minHeight="52dp"
+                    android:text="Simpan Pengaturan"
+                    app:cornerRadius="14dp" />
+
+                <TextView
+                    android:id="@+id/txtSaveFeedback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:paddingHorizontal="4dp"
+                    android:textColor="@color/guarddroid_text_secondary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>

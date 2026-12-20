@@ -75,42 +75,116 @@ object PrivilegedShell {
 
     // ---- High-level helpers -------------------------------------------------
 
+    private const val CMD_AIRPLANE_OFF =
+        "cmd connectivity airplane-mode disable 2>/dev/null; " +
+            "settings put global airplane_mode_on 0 2>/dev/null; " +
+            "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false 2>/dev/null"
+
+    private const val CMD_POWER_WAKE =
+        "settings put global low_power 0 2>/dev/null; " +
+            "cmd power set-mode 0 2>/dev/null; " +
+            "cmd deviceidle unforce 2>/dev/null"
+
+    private const val CMD_LOCATION_ON =
+        "cmd location set-location-enabled true --user 0 2>/dev/null; " +
+            "cmd location set-location-enabled true 2>/dev/null; " +
+            "settings put secure location_mode 3 2>/dev/null; " +
+            "settings put secure location_providers_allowed +gps,+network 2>/dev/null; " +
+            "settings put global assisted_gps_enabled 1 2>/dev/null; " +
+            "settings put global wifi_scan_always_enabled 1 2>/dev/null; " +
+            "settings put global ble_scan_always_enabled 1 2>/dev/null"
+
+    private const val CMD_LOCATION_OFF =
+        "cmd location set-location-enabled false --user 0 2>/dev/null; " +
+            "cmd location set-location-enabled false 2>/dev/null; " +
+            "settings put secure location_mode 0 2>/dev/null"
+
+    private const val CMD_DATA_ON =
+        "svc data enable 2>/dev/null; " +
+            "cmd phone data enable 2>/dev/null; " +
+            "settings put global mobile_data 1 2>/dev/null; " +
+            "settings put global mobile_data0 1 2>/dev/null; " +
+            "settings put global mobile_data1 1 2>/dev/null; " +
+            "settings put global mobile_data2 1 2>/dev/null"
+
+    private const val CMD_DATA_OFF =
+        "svc data disable 2>/dev/null; " +
+            "cmd phone data disable 2>/dev/null; " +
+            "settings put global mobile_data 0 2>/dev/null"
+
+    private const val CMD_WIFI_ON =
+        "svc wifi enable 2>/dev/null; " +
+            "cmd wifi set-wifi-enabled enabled 2>/dev/null; " +
+            "settings put global wifi_on 1 2>/dev/null"
+
+    private const val CMD_WIFI_OFF =
+        "svc wifi disable 2>/dev/null; " +
+            "cmd wifi set-wifi-enabled disabled 2>/dev/null; " +
+            "settings put global wifi_on 0 2>/dev/null"
+
     suspend fun enableMobileData(context: Context, prefs: Prefs) =
-        run(context, prefs, "svc data enable || cmd phone data enable")
+        run(context, prefs, "$CMD_DATA_ON; true")
 
     suspend fun disableMobileData(context: Context, prefs: Prefs) =
-        run(context, prefs, "svc data disable || cmd phone data disable")
+        run(context, prefs, "$CMD_DATA_OFF; true")
 
     suspend fun enableWifi(context: Context, prefs: Prefs) =
-        run(context, prefs, "svc wifi enable || cmd wifi set-wifi-enabled enabled")
+        run(context, prefs, "$CMD_WIFI_ON; true")
 
     suspend fun disableWifi(context: Context, prefs: Prefs) =
-        run(context, prefs, "svc wifi disable || cmd wifi set-wifi-enabled disabled")
+        run(context, prefs, "$CMD_WIFI_OFF; true")
 
     /**
-     * Enables all requested radios (disables Airplane Mode, turns ON GPS, Mobile Data,
-     * and Wi-Fi) in ONE single Shizuku/root shell invocation so Magisk/KernelSU/APatch
-     * only spawns a single `su` session instead of four sequential calls.
+     * Enables all requested radios (disables Airplane Mode + Battery Saver, turns ON
+     * High-Accuracy GPS, Mobile Data across SIM slots, and Wi-Fi) in ONE single
+     * Shizuku/root shell invocation so Magisk/KernelSU/APatch spawns only one `su`.
      */
     suspend fun prepareRadiosBatch(context: Context, prefs: Prefs): Result {
+        val pkg = context.packageName
         val steps = buildList {
-            if (prefs.autoEnableData || prefs.autoEnableLocation) {
-                add("cmd connectivity airplane-mode disable 2>/dev/null || true")
-                add("settings put global airplane_mode_on 0 2>/dev/null || true")
-                add("am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false 2>/dev/null || true")
+            if (prefs.autoEnableData || prefs.autoEnableLocation || prefs.autoEnableWifi) {
+                add(CMD_AIRPLANE_OFF)
+                add(CMD_POWER_WAKE)
+                add("dumpsys deviceidle whitelist +$pkg 2>/dev/null")
             }
             if (prefs.autoEnableLocation) {
-                add("cmd location set-location-enabled true 2>/dev/null || true")
-                add("settings put secure location_mode 3 2>/dev/null || true")
+                add(CMD_LOCATION_ON)
             }
             if (prefs.autoEnableData) {
-                add("svc data enable 2>/dev/null || cmd phone data enable 2>/dev/null || true")
+                add(CMD_DATA_ON)
             }
             if (prefs.autoEnableWifi) {
-                add("svc wifi enable 2>/dev/null || cmd wifi set-wifi-enabled enabled 2>/dev/null || true")
+                add(CMD_WIFI_ON)
             }
+            add("echo __GD_LOC=$(settings get secure location_mode 2>/dev/null)__")
         }
-        if (steps.isEmpty()) return Result.Unavailable
+        if (steps.size <= 1) return Result.Unavailable
+        return run(context, prefs, steps.joinToString("; "))
+    }
+
+    /**
+     * Full emergency wake-up regardless of individual auto toggles: turns OFF
+     * Airplane Mode & Battery Saver, turns ON GPS + Mobile Data + Wi-Fi, and
+     * re-grants GuardDroid's background location & battery whitelist.
+     */
+    suspend fun wakeAllRadiosAndGrant(context: Context, prefs: Prefs): Result {
+        val pkg = context.packageName
+        val steps = listOf(
+            CMD_AIRPLANE_OFF,
+            CMD_POWER_WAKE,
+            CMD_LOCATION_ON,
+            CMD_DATA_ON,
+            CMD_WIFI_ON,
+            "pm grant $pkg ${Manifest.permission.ACCESS_FINE_LOCATION} 2>/dev/null",
+            "pm grant $pkg ${Manifest.permission.ACCESS_COARSE_LOCATION} 2>/dev/null",
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                "pm grant $pkg ${Manifest.permission.ACCESS_BACKGROUND_LOCATION} 2>/dev/null"
+            } else {
+                "true"
+            },
+            "dumpsys deviceidle whitelist +$pkg 2>/dev/null",
+            "echo __GD_WAKE_OK__",
+        )
         return run(context, prefs, steps.joinToString("; "))
     }
 
@@ -118,25 +192,19 @@ object PrivilegedShell {
      * Turns Airplane Mode OFF via root/Shizuku across Android 7 through Android 16.
      */
     suspend fun disableAirplaneMode(context: Context, prefs: Prefs) =
-        run(
-            context,
-            prefs,
-            "cmd connectivity airplane-mode disable 2>/dev/null; " +
-                "settings put global airplane_mode_on 0; " +
-                "am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false 2>/dev/null || true",
-        )
+        run(context, prefs, "$CMD_AIRPLANE_OFF; true")
 
     /**
      * Enables high-accuracy location across Android 7 through Android 16.
      */
     suspend fun enableHighAccuracyLocation(context: Context, prefs: Prefs) =
-        run(
-            context,
-            prefs,
-            "(cmd location set-location-enabled true 2>/dev/null && settings put secure location_mode 3 2>/dev/null) " +
-                "|| cmd location set-location-enabled true 2>/dev/null " +
-                "|| settings put secure location_mode 3",
-        )
+        run(context, prefs, "$CMD_POWER_WAKE; $CMD_LOCATION_ON; true")
+
+    /**
+     * Disables location services via root/Shizuku.
+     */
+    suspend fun disableLocation(context: Context, prefs: Prefs) =
+        run(context, prefs, "$CMD_LOCATION_OFF; true")
 
     /**
      * Interactive root check + authorization helper with detailed error diagnostics
@@ -317,36 +385,63 @@ object PrivilegedShell {
         }
 
     /**
-     * Pipes the command via stdin into `su` (the universal libsu pattern that avoids
-     * quoting bugs across Magisk, KernelSU, APatch, and Toybox/BusyBox) and reads
-     * stdout/stderr concurrently to prevent pipe deadlocks.
+     * Pipes the command via stdin into `su` (universal libsu pattern for Magisk,
+     * KernelSU, APatch) and falls back to `su -c` if stdin returns an unexpected
+     * non-permission error. Reads stdout/stderr concurrently to avoid deadlocks.
      */
     private suspend fun runSingleSuBinary(
         suBin: String,
         cmd: String,
         timeoutSec: Long,
+    ): RootDiagnostic {
+        val stdinRes = execProcess(
+            cmdArgs = listOf(suBin),
+            stdinScript = "export PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:/sbin:\$PATH\n$cmd\nexit $?\n",
+            suBin = suBin,
+            timeoutSec = timeoutSec,
+        )
+        if (stdinRes.granted) return stdinRes
+
+        val err = stdinRes.detail
+        val isEnoent = err.contains("No such file", ignoreCase = true) || err.contains("error=2", ignoreCase = true)
+        val isDenied = err.contains("denied", ignoreCase = true) || err.contains("ditolak", ignoreCase = true)
+        if (!isEnoent && !isDenied) {
+            val wrapped = "export PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:/sbin:\$PATH; $cmd"
+            val dashCRes = execProcess(
+                cmdArgs = listOf(suBin, "-c", wrapped),
+                stdinScript = null,
+                suBin = suBin,
+                timeoutSec = timeoutSec,
+            )
+            if (dashCRes.granted) return dashCRes
+        }
+        return stdinRes
+    }
+
+    private suspend fun execProcess(
+        cmdArgs: List<String>,
+        stdinScript: String?,
+        suBin: String,
+        timeoutSec: Long,
     ): RootDiagnostic = coroutineScope {
         var proc: Process? = null
         try {
-            val p = ProcessBuilder(suBin).redirectErrorStream(true).start()
+            val p = ProcessBuilder(cmdArgs).redirectErrorStream(true).start()
             proc = p
 
-            // Read output asynchronously BEFORE waiting so the pipe buffer can never deadlock.
             val readerDeferred = async(Dispatchers.IO) {
                 runCatching { p.inputStream.bufferedReader().readText().trim() }.getOrDefault("")
             }
 
-            // Write full PATH + command to root shell stdin and close stdin cleanly.
-            runCatching {
-                p.outputStream.bufferedWriter().use { w ->
-                    w.write("export PATH=/system/bin:/system/xbin:/vendor/bin:/product/bin:/sbin:\$PATH")
-                    w.newLine()
-                    w.write(cmd)
-                    w.newLine()
-                    w.write("exit $?")
-                    w.newLine()
-                    w.flush()
+            if (stdinScript != null) {
+                runCatching {
+                    p.outputStream.bufferedWriter().use { w ->
+                        w.write(stdinScript)
+                        w.flush()
+                    }
                 }
+            } else {
+                runCatching { p.outputStream.close() }
             }
 
             val finished = p.waitFor(timeoutSec, TimeUnit.SECONDS)

@@ -5,7 +5,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Bundle
 import android.os.Looper
 import androidx.core.app.ActivityCompat
 import androidx.core.location.LocationManagerCompat
@@ -54,59 +56,104 @@ object Locator {
     }
 
     /**
-     * Acquire the most accurate fix we reasonably can before replying.
+     * Acquire the most accurate live fix we reasonably can before replying.
      *
-     * Streams high-accuracy updates and preserves the best fix seen so far even
-     * if [MAX_WAIT_MS] elapses before [TARGET_ACCURACY_M] is reached. Falls back
-     * to a bounded one-shot Fused query, Fused last-known, and finally Android's
-     * built-in LocationManager (for devices where Play Services is unavailable).
+     * Runs BOTH FusedLocationProviderClient and Android's native LocationManager
+     * (GPS + Network) in parallel so a fresh fix is acquired quickly even right
+     * after Root/Shizuku turns Location from OFF to ON. When [requireFreshAfterMs]
+     * is set, stale cached fixes older than that timestamp are ignored during active
+     * acquisition and only used as a last-resort fallback.
      */
     @SuppressLint("MissingPermission")
-    suspend fun current(context: Context): Location? {
+    suspend fun current(context: Context, requireFreshAfterMs: Long = 0L): Location? {
         if (!hasPermission(context)) return null
         val client = runCatching {
             LocationServices.getFusedLocationProviderClient(context)
         }.getOrNull()
+        val lm = context.getSystemService(LocationManager::class.java)
 
-        if (client != null) {
-            // Kept outside withTimeoutOrNull so a good fix (e.g. 25m indoors) is never lost on timeout.
-            var bestFix: Location? = null
+        val waitWindowMs = if (requireFreshAfterMs > 0L) 18_000L else MAX_WAIT_MS
+        var bestFix: Location? = null
 
-            val exact = withTimeoutOrNull(MAX_WAIT_MS) {
-                suspendCancellableCoroutine<Location?> { cont ->
+        val exact = withTimeoutOrNull(waitWindowMs) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                fun consider(loc: Location) {
+                    if (requireFreshAfterMs > 0L && loc.time > 0L && loc.time < requireFreshAfterMs) {
+                        return
+                    }
+                    if (bestFix == null || loc.accuracy < bestFix!!.accuracy) {
+                        bestFix = loc
+                    }
+                    val b = bestFix
+                    if (b != null && b.accuracy <= TARGET_ACCURACY_M && cont.isActive) {
+                        cont.resume(b)
+                    }
+                }
+
+                var fusedCb: LocationCallback? = null
+                if (client != null) {
                     val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
                         .setMinUpdateIntervalMillis(500L)
                         .setMaxUpdateDelayMillis(0L)
                         .build()
 
-                    val callback = object : LocationCallback() {
+                    val cb = object : LocationCallback() {
                         override fun onLocationResult(result: LocationResult) {
                             for (loc in result.locations) {
-                                if (bestFix == null || loc.accuracy < bestFix!!.accuracy) {
-                                    bestFix = loc
-                                }
-                            }
-                            val b = bestFix
-                            if (b != null && b.accuracy <= TARGET_ACCURACY_M && cont.isActive) {
-                                client.removeLocationUpdates(this)
-                                cont.resume(b)
+                                consider(loc)
                             }
                         }
                     }
-
+                    fusedCb = cb
                     runCatching {
-                        client.requestLocationUpdates(request, callback, Looper.getMainLooper())
-                    }.onFailure {
-                        if (cont.isActive) cont.resume(null)
+                        client.requestLocationUpdates(request, cb, Looper.getMainLooper())
                     }
-                    cont.invokeOnCancellation {
-                        runCatching { client.removeLocationUpdates(callback) }
+                }
+
+                // Parallel native LocationManager listener (GPS + Network) so freshly
+                // enabled GPS via Root produces a live fix even if Play Services lags.
+                val lmListener = object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        consider(location)
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                }
+                var lmRegistered = false
+                if (lm != null) {
+                    val providers = listOf(
+                        LocationManager.GPS_PROVIDER,
+                        LocationManager.NETWORK_PROVIDER,
+                    )
+                    for (p in providers) {
+                        runCatching {
+                            if (lm.isProviderEnabled(p)) {
+                                lm.requestLocationUpdates(p, 1_000L, 0f, lmListener, Looper.getMainLooper())
+                                lmRegistered = true
+                            }
+                        }
+                    }
+                }
+
+                if (fusedCb == null && !lmRegistered && cont.isActive) {
+                    cont.resume(null)
+                    return@suspendCancellableCoroutine
+                }
+
+                cont.invokeOnCancellation {
+                    fusedCb?.let { runCatching { client?.removeLocationUpdates(it) } }
+                    if (lmRegistered) {
+                        runCatching { lm?.removeUpdates(lmListener) }
                     }
                 }
             }
-            if (exact != null) return exact
-            if (bestFix != null) return bestFix
+        }
+        if (exact != null) return exact
+        if (bestFix != null) return bestFix
 
+        if (client != null) {
             val oneShot = withTimeoutOrNull(ONESHOT_TIMEOUT_MS) {
                 suspendCancellableCoroutine<Location?> { cont ->
                     val cts = CancellationTokenSource()

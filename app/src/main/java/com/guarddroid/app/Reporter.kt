@@ -292,8 +292,10 @@ object Reporter {
 
     fun statusReport(context: Context, prefs: Prefs): String {
         val priv = when {
+            PrivilegedShell.isShizukuReady() && prefs.rootVerified -> "Shizuku + Root (uid=0)"
             PrivilegedShell.isShizukuReady() -> "Shizuku"
-            PrivilegedShell.isRootBinaryPresent() -> "Root"
+            prefs.rootVerified -> "Root (uid=0)"
+            PrivilegedShell.isRootBinaryPresent() -> "Root (belum diotorisasi)"
             else -> "Tidak aktif"
         }
         val bgLoc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -323,7 +325,8 @@ object Reporter {
 
     fun helpText(): String =
         "Perintah GuardDroid (sertakan kode rahasia):\n" +
-            "- <kode> : kirim lokasi sekarang\n" +
+            "- <kode> : nyalakan GPS/Data/Wi-Fi & kirim lokasi\n" +
+            "- <kode> WAKE : hidupkan paksa GPS, Data, Wi-Fi & matikan Mode Pesawat\n" +
             "- <kode> TRACK : lacak berkala tiap 2 menit (10x)\n" +
             "- <kode> TRACK STOP : hentikan pelacakan\n" +
             "- <kode> RING : bunyikan alarm 30 detik\n" +
@@ -333,7 +336,8 @@ object Reporter {
             "- <kode> LOCK : kunci layar sekarang\n" +
             "- <kode> DATA ON / DATA OFF\n" +
             "- <kode> WIFI ON / WIFI OFF\n" +
-            "- <kode> LOC ON : nyalakan GPS\n" +
+            "- <kode> LOC ON / LOC OFF : atur GPS\n" +
+            "- <kode> AIRPLANE OFF : matikan Mode Pesawat\n" +
             "- <kode> STATUS : cek status perangkat"
 
     fun batteryInfo(context: Context): String {

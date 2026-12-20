@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="guarddroid_bg">#121311</color>
-    <color name="guarddroid_surface">#1A1C19</color>
-    <color name="guarddroid_surface_subtle">#232621</color>
-    <color name="guarddroid_divider">#323630</color>
+    <color name="guarddroid_bg">#111311</color>
+    <color name="guarddroid_surface">#1A1D19</color>
+    <color name="guarddroid_surface_subtle">#242823</color>
+    <color name="guarddroid_card_stroke">#2C312A</color>
+    <color name="guarddroid_divider">#2B3029</color>
     <color name="guarddroid_primary">#52D186</color>
     <color name="guarddroid_on_primary">#0B2214</color>
     <color name="guarddroid_nav_indicator">#1C3A27</color>
@@ -12,4 +13,7 @@
     <color name="guarddroid_status_ok">#6EE7A0</color>
     <color name="guarddroid_status_warn">#FBBF24</color>
     <color name="guarddroid_status_err">#F87171</color>
+    <color name="guarddroid_chip_ok_bg">#163322</color>
+    <color name="guarddroid_chip_warn_bg">#36270E</color>
+    <color name="guarddroid_code_bg">#252B23</color>
 </resources>

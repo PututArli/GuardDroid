@@ -212,8 +212,18 @@ class LocateService : Service() {
                 for (step in 1..count) {
                     val wl = acquireWakeLock()
                     try {
-                        prepareRadios(this@LocateService, prefs)
-                        val loc = Locator.current(this@LocateService)
+                        val startMs = System.currentTimeMillis()
+                        val gpsWasOff = !Locator.isLocationEnabled(this@LocateService)
+                        val wakeRes = prepareRadios(this@LocateService, prefs)
+                        val wokeFromOff = gpsWasOff && wakeRes is PrivilegedShell.Result.Ok
+                        if (wokeFromOff) {
+                            waitForLocationOnline(this@LocateService)
+                            delay(1_500L)
+                        }
+                        val loc = Locator.current(
+                            this@LocateService,
+                            requireFreshAfterMs = if (wokeFromOff) startMs - 5_000L else 0L,
+                        )
                         val header = "Track [$step/$count]"
                         Reporter.sendSms(
                             this@LocateService,
@@ -358,9 +368,49 @@ class LocateService : Service() {
 
                 Command.LOC_ON -> {
                     val r = PrivilegedShell.enableHighAccuracyLocation(context, prefs)
-                    val sent = Reporter.sendSms(context, sender, resultLine("GPS ON", r))
-                    EventLog.append(context, "LOC_ON", resultSummary(r))
+                    if (r is PrivilegedShell.Result.Ok) waitForLocationOnline(context)
+                    val gpsNow = if (Locator.isLocationEnabled(context)) "ON" else "OFF"
+                    val sent = Reporter.sendSms(context, sender, "${resultLine("GPS ON", r)} Status GPS: $gpsNow.")
+                    EventLog.append(context, "LOC_ON", "${resultSummary(r)} (GPS=$gpsNow)")
                     sent
+                }
+
+                Command.LOC_OFF -> {
+                    val r = PrivilegedShell.disableLocation(context, prefs)
+                    val sent = Reporter.sendSms(context, sender, resultLine("GPS OFF", r))
+                    EventLog.append(context, "LOC_OFF", resultSummary(r))
+                    sent
+                }
+
+                Command.AIRPLANE_OFF -> {
+                    val r = PrivilegedShell.disableAirplaneMode(context, prefs)
+                    if (r is PrivilegedShell.Result.Ok) delay(4_000L)
+                    val sent = Reporter.sendSms(context, sender, resultLine("Mode Pesawat OFF", r))
+                    EventLog.append(context, "AIRPLANE_OFF", resultSummary(r))
+                    sent
+                }
+
+                Command.WAKE -> {
+                    val startMs = System.currentTimeMillis()
+                    val r = PrivilegedShell.wakeAllRadiosAndGrant(context, prefs)
+                    val wakeHeader = if (r is PrivilegedShell.Result.Ok) {
+                        waitForLocationOnline(context)
+                        delay(1_500L)
+                        "Kontrol penuh (${r.via}): GPS, Data, Wi-Fi ON & Mode Pesawat OFF."
+                    } else {
+                        "Kontrol penuh GAGAL: Root/Shizuku belum aktif. Mencoba baca lokasi saat ini:"
+                    }
+                    val loc = Locator.current(
+                        context,
+                        requireFreshAfterMs = if (r is PrivilegedShell.Result.Ok) startMs - 5_000L else 0L,
+                    )
+                    val report = Reporter.locationReport(context, loc, wakeHeader)
+                    val smsRes = Reporter.sendSmsDetailed(context, sender, report)
+                    if (!smsRes.sent) {
+                        PendingSmsQueue.enqueue(context, replyTo = sender, command = Command.WAKE, prefix = wakeHeader)
+                    }
+                    EventLog.append(context, "WAKE", if (r is PrivilegedShell.Result.Ok) "Semua radio dihidupkan (${r.via})" else "Root/Shizuku tidak aktif")
+                    smsRes.sent
                 }
 
                 Command.LOCK -> {
@@ -409,9 +459,30 @@ class LocateService : Service() {
                 }
 
                 Command.LOCATE, Command.TRACK, Command.NONE -> {
-                    prepareRadios(context, prefs)
-                    val loc = Locator.current(context)
-                    val report = Reporter.locationReport(context, loc, prefix)
+                    val startMs = System.currentTimeMillis()
+                    val gpsWasOff = !Locator.isLocationEnabled(context)
+                    val wakeRes = prepareRadios(context, prefs)
+                    val wokeFromOff = gpsWasOff && wakeRes is PrivilegedShell.Result.Ok
+                    if (wokeFromOff) {
+                        waitForLocationOnline(context)
+                        delay(1_500L)
+                    }
+                    val loc = Locator.current(
+                        context,
+                        requireFreshAfterMs = if (wokeFromOff) startMs - 5_000L else 0L,
+                    )
+                    val effectivePrefix = buildString {
+                        if (prefix.isNotBlank()) append(prefix)
+                        if (wokeFromOff) {
+                            if (isNotEmpty()) append('\n')
+                            val via = (wakeRes as PrivilegedShell.Result.Ok).via
+                            append("GPS, Data & Wi-Fi dihidupkan otomatis via $via.")
+                        } else if (gpsWasOff && !Locator.isLocationEnabled(context)) {
+                            if (isNotEmpty()) append('\n')
+                            append("Catatan: GPS mati & Root/Shizuku belum aktif.")
+                        }
+                    }
+                    val report = Reporter.locationReport(context, loc, effectivePrefix)
                     val smsRes = Reporter.sendSmsDetailed(context, sender, report)
                     if (!smsRes.sent) {
                         PendingSmsQueue.enqueue(
@@ -439,8 +510,14 @@ class LocateService : Service() {
             return ok
         }
 
-        private suspend fun prepareRadios(context: Context, prefs: Prefs) {
+        private suspend fun prepareRadios(context: Context, prefs: Prefs): PrivilegedShell.Result =
             PrivilegedShell.prepareRadiosBatch(context, prefs)
+
+        private suspend fun waitForLocationOnline(context: Context) {
+            repeat(10) {
+                if (Locator.isLocationEnabled(context)) return
+                delay(350L)
+            }
         }
 
         private suspend fun stealthWipe(context: Context, sender: String, body: String, prefs: Prefs) {
