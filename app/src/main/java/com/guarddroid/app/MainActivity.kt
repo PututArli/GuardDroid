@@ -1,0 +1,1394 @@
+package com.guarddroid.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.admin.DevicePolicyManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import com.guarddroid.app.databinding.ActivityMainBinding
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.SupportMapFragment
+import com.google.android.gms.maps.model.CircleOptions
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MarkerOptions
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var b: ActivityMainBinding
+    private lateinit var prefs: Prefs
+
+    private var lastPermRequestAt = 0L
+    private var lastPermLabel = ""
+    private var alarmTestJob: Job? = null
+    private var advancedExpanded = false
+
+    // Live Map & Turn-by-Turn Navigation state
+    private var googleMap: GoogleMap? = null
+    private var selectedMapCoord: GeoParser.Coord? = null
+    private var selectedMapTitle: String = ""
+    private var selectedMapAccuracyM: Float = 25f
+    private var myLatestCoord: GeoParser.Coord? = null
+    private var mapLoadedOnce = false
+
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        runOnUiThread { refreshAll() }
+    }
+
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        runOnUiThread { refreshAll() }
+    }
+
+    private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { _, result ->
+        val granted = result == PackageManager.PERMISSION_GRANTED
+        Toast.makeText(
+            this,
+            if (granted) "Akses Shizuku diberikan" else "Akses Shizuku ditolak",
+            Toast.LENGTH_SHORT,
+        ).show()
+        EventLog.append(this, "SHIZUKU", if (granted) "Akses pemulihan lanjutan aktif" else "Akses ditolak")
+        refreshAll()
+    }
+
+    private val groupPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val elapsed = SystemClock.elapsedRealtime() - lastPermRequestAt
+        val denied = result.filterValues { !it }.keys
+        if (denied.isEmpty()) {
+            if (SimMonitor.ensureBaseline(this, prefs)) {
+                EventLog.append(this, "SIM_INIT", "Kartu SIM utama direkam")
+            }
+            Toast.makeText(this, "Izin $lastPermLabel aktif", Toast.LENGTH_SHORT).show()
+            refreshAll()
+            return@registerForActivityResult
+        }
+
+        val permanentlyBlocked = elapsed < 450L || denied.any { perm ->
+            !ActivityCompat.shouldShowRequestPermissionRationale(this, perm)
+        }
+        refreshAll()
+
+        if (permanentlyBlocked) {
+            showRestrictedSettingsDialog(lastPermLabel)
+        } else {
+            Toast.makeText(
+                this,
+                "Izin $lastPermLabel belum disetujui. Ketuk lagi untuk mencoba ulang.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private val bgLocLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val elapsed = SystemClock.elapsedRealtime() - lastPermRequestAt
+        refreshAll()
+        if (granted) {
+            Toast.makeText(this, "Lokasi sepanjang waktu aktif", Toast.LENGTH_SHORT).show()
+        } else if (elapsed < 450L) {
+            showRestrictedSettingsDialog("Lokasi sepanjang waktu")
+        } else {
+            Toast.makeText(
+                this,
+                "Pilih 'Izinkan sepanjang waktu' agar pelacakan tetap aktif saat layar terkunci.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isNight
+            isAppearanceLightNavigationBars = !isNight
+        }
+
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        prefs = Prefs(this)
+
+        applySystemInsets()
+        setupBottomNavigation()
+        populateSettingsFields()
+
+        if (SimMonitor.ensureBaseline(this, prefs)) {
+            EventLog.append(this, "SIM_INIT", "Kartu SIM utama direkam")
+        }
+
+        // Cache current last-known location quietly on launch so offline fallback always has a point.
+        Locator.fastLastKnown(this)?.let { LocationCache.save(this, it) }
+
+        // Tab 1: Home
+        b.btnEmergencyGuide.setOnClickListener { showEmergencyGuideDialog() }
+        b.btnShareCard.setOnClickListener { shareRecoveryCard() }
+        b.rowSummaryCode.setOnClickListener {
+            b.bottomNav.selectedItemId = R.id.nav_settings
+            b.editCode.requestFocus()
+        }
+        b.rowSummaryContacts.setOnClickListener {
+            b.bottomNav.selectedItemId = R.id.nav_settings
+            b.editTrusted.requestFocus()
+        }
+        b.rowSummaryAdmin.setOnClickListener { toggleAdmin() }
+        b.rowSummarySim.setOnClickListener { showSimDialog() }
+        b.rowSummaryOffline.setOnClickListener { showEmergencyGuideDialog() }
+        b.rowSystemPermissions.setOnClickListener { showPermissionsDialog() }
+
+        // Tab 2: Map & Navigation
+        setupMapViews()
+        b.btnRefreshMap.setOnClickListener { loadOwnLocationOnMap() }
+        b.btnNavigateGoogleMaps.setOnClickListener { launchGoogleMapsNavigation() }
+        b.btnPasteSmsTrack.setOnClickListener { pasteSmsForTracking() }
+        b.btnPlotSmsTrack.setOnClickListener { plotPastedSmsOnMap() }
+
+        // Tab 3: Commands & Guide
+        b.btnCopyAllCommands.setOnClickListener { copyAllCommandsToClipboard() }
+        b.btnVerifyDevice.setOnClickListener { showVerifyMenuDialog() }
+        b.btnClearHistory.setOnClickListener {
+            EventLog.clear(this)
+            refreshHistory()
+            Toast.makeText(this, "Riwayat aktivitas dibersihkan", Toast.LENGTH_SHORT).show()
+        }
+
+        // Tab 3: Settings & Collapsible Advanced
+        b.switchPin.setOnCheckedChangeListener { _, isChecked ->
+            b.layoutPin.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (!isChecked) b.layoutPin.error = null
+        }
+        b.rowAdvancedToggle.setOnClickListener {
+            advancedExpanded = !advancedExpanded
+            b.panelAdvanced.visibility = if (advancedExpanded) View.VISIBLE else View.GONE
+            b.txtAdvancedAction.text = if (advancedExpanded) "Tutup" else "Buka"
+        }
+        b.btnShizukuConnect.setOnClickListener { handleShizukuAction() }
+        b.btnShizukuGuide.setOnClickListener { showShizukuGuide() }
+        b.btnTestRoot.setOnClickListener { testAndAuthorizeRoot() }
+        b.btnShizukuGrant.setOnClickListener { grantPermissionsViaShizuku() }
+        b.btnOpenAppSettings.setOnClickListener { openAppSettings() }
+        b.btnSave.setOnClickListener { saveSettings() }
+
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+        Shizuku.addRequestPermissionResultListener(shizukuPermListener)
+        refreshAll()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (SimMonitor.ensureBaseline(this, prefs)) {
+            EventLog.append(this, "SIM_INIT", "Kartu SIM utama diperbarui")
+        }
+        refreshAll()
+    }
+
+    override fun onDestroy() {
+        alarmTestJob?.cancel()
+        AlarmPlayer.stop()
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        Shizuku.removeRequestPermissionResultListener(shizukuPermListener)
+        super.onDestroy()
+    }
+
+    private fun applySystemInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(b.rootContainer) { view, insets ->
+            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(sysBars.left, sysBars.top, sysBars.right, 0)
+            b.bottomNav.setPadding(0, 0, 0, sysBars.bottom)
+            val imeExtra = (ime.bottom - sysBars.bottom).coerceAtLeast(0)
+            b.pageSettings.setPadding(0, 0, 0, imeExtra)
+            b.pageMap.setPadding(0, 0, 0, imeExtra)
+            insets
+        }
+    }
+
+    private fun setupBottomNavigation() {
+        b.bottomNav.setOnItemSelectedListener { item ->
+            b.pageHome.visibility = if (item.itemId == R.id.nav_home) View.VISIBLE else View.GONE
+            b.pageMap.visibility = if (item.itemId == R.id.nav_map) View.VISIBLE else View.GONE
+            b.pageCommands.visibility = if (item.itemId == R.id.nav_commands) View.VISIBLE else View.GONE
+            b.pageSettings.visibility = if (item.itemId == R.id.nav_settings) View.VISIBLE else View.GONE
+            if (item.itemId == R.id.nav_map && !mapLoadedOnce) {
+                mapLoadedOnce = true
+                loadOwnLocationOnMap()
+            }
+            refreshAll()
+            true
+        }
+    }
+
+    // ---- Live Map & Gojek-Style Google Maps Turn-by-Turn Navigation ---------
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private fun setupMapViews() {
+        if (BuildConfig.MAPS_API_KEY.isNotBlank()) {
+            b.googleMapContainer.visibility = View.VISIBLE
+            b.webMapView.visibility = View.GONE
+            val existing = supportFragmentManager.findFragmentById(R.id.googleMapContainer) as? SupportMapFragment
+            val frag = existing ?: SupportMapFragment.newInstance().also {
+                supportFragmentManager.beginTransaction()
+                    .replace(R.id.googleMapContainer, it)
+                    .commit()
+            }
+            frag.getMapAsync { map ->
+                googleMap = map
+                map.uiSettings.isZoomControlsEnabled = true
+                map.uiSettings.isCompassEnabled = true
+                selectedMapCoord?.let { renderMapMarker(it, selectedMapTitle, selectedMapAccuracyM) }
+            }
+        } else {
+            b.googleMapContainer.visibility = View.GONE
+            b.webMapView.visibility = View.VISIBLE
+            b.webMapView.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+                userAgentString = "GuardDroidAndroidApp/1.5"
+            }
+            b.webMapView.webViewClient = WebViewClient()
+            b.webMapView.setOnTouchListener { v, event ->
+                if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                false
+            }
+            // Show cached location immediately if available
+            LocationCache.get(this)?.let { cached ->
+                val coord = GeoParser.Coord(cached.lat, cached.lon)
+                myLatestCoord = coord
+                updateMapSelection(
+                    coord = coord,
+                    title = "Lokasi terakhir perangkat ini",
+                    accuracyM = cached.accuracyM.coerceAtLeast(10).toFloat(),
+                    detail = buildString {
+                        append(String.format(java.util.Locale.US, "%.6f, %.6f", coord.lat, coord.lon))
+                        if (cached.address.isNotBlank()) append("\n${cached.address}")
+                    },
+                )
+            }
+        }
+    }
+
+    private fun loadOwnLocationOnMap() {
+        if (!Locator.hasPermission(this)) {
+            b.txtMapTargetTitle.text = "Izin lokasi belum aktif"
+            b.txtMapTargetMeta.text = "Aktifkan izin lokasi di tab Beranda agar peta dapat mendeteksi posisi perangkat."
+            return
+        }
+        b.progressMap.visibility = View.VISIBLE
+        b.btnRefreshMap.isEnabled = false
+        b.txtMapTargetTitle.text = "Mendeteksi lokasi GPS..."
+
+        lifecycleScope.launch {
+            try {
+                val loc = Locator.current(this@MainActivity)
+                if (loc != null) {
+                    val coord = GeoParser.Coord(loc.latitude, loc.longitude)
+                    myLatestCoord = coord
+                    val report = Reporter.locationReport(this@MainActivity, loc)
+                    val addrLine = report.lines().lastOrNull()?.takeIf { !it.startsWith("Peta:") && !it.startsWith("Arah:") && !it.startsWith("+/-") }.orEmpty()
+                    val detail = buildString {
+                        append(String.format(java.util.Locale.US, "%.6f, %.6f  •  Akurasi +/-%dm", coord.lat, coord.lon, loc.accuracy.toInt()))
+                        if (addrLine.isNotBlank()) append("\n$addrLine")
+                    }
+                    updateMapSelection(coord, "Lokasi perangkat ini", loc.accuracy, detail)
+                } else {
+                    val cached = LocationCache.get(this@MainActivity)
+                    if (cached != null) {
+                        val coord = GeoParser.Coord(cached.lat, cached.lon)
+                        updateMapSelection(
+                            coord,
+                            "Lokasi terakhir tersimpan",
+                            cached.accuracyM.coerceAtLeast(25).toFloat(),
+                            "${String.format(java.util.Locale.US, "%.6f, %.6f", coord.lat, coord.lon)}\nSinyal GPS langsung belum tersedia.",
+                        )
+                    } else {
+                        b.txtMapTargetTitle.text = "Sinyal GPS belum tersedia"
+                        b.txtMapTargetMeta.text = "Pastikan GPS menyala lalu ketuk Perbarui di area terbuka, atau tempel SMS lokasi HP yang hilang di bawah."
+                    }
+                }
+            } finally {
+                b.progressMap.visibility = View.GONE
+                b.btnRefreshMap.isEnabled = true
+            }
+        }
+    }
+
+    private fun pasteSmsForTracking() {
+        val cm = getSystemService(ClipboardManager::class.java)
+        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty().trim()
+        if (clip.isBlank()) {
+            Toast.makeText(this, "Clipboard masih kosong", Toast.LENGTH_SHORT).show()
+            return
+        }
+        b.editSmsTrackInput.setText(clip)
+        plotPastedSmsOnMap()
+    }
+
+    private fun plotPastedSmsOnMap() {
+        val raw = b.editSmsTrackInput.text?.toString().orEmpty().trim()
+        b.layoutSmsTrackInput.error = null
+        val coord = GeoParser.extract(raw)
+        if (coord == null) {
+            b.layoutSmsTrackInput.error = "Koordinat tidak ditemukan. Tempel balasan SMS GuardDroid atau tautan Google Maps."
+            return
+        }
+        val myPos = myLatestCoord ?: Locator.fastLastKnown(this)?.let { GeoParser.Coord(it.latitude, it.longitude) }
+        val distLine = if (myPos != null) {
+            val meters = GeoParser.distanceMeters(myPos, coord)
+            val dir = GeoParser.compassDirection(myPos, coord)
+            "\nJarak dari posisi Anda: ${GeoParser.formatDistance(meters)} ke arah $dir"
+        } else {
+            ""
+        }
+        val detail = "${String.format(java.util.Locale.US, "%.6f, %.6f", coord.lat, coord.lon)}$distLine\nKetuk Ikuti Arah di Google Maps untuk mulai navigasi."
+        updateMapSelection(coord, "Lokasi HP yang dilacak", 20f, detail)
+        b.pageMap.smoothScrollTo(0, 0)
+        Toast.makeText(this, "Titik HP hilang ditampilkan di peta", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateMapSelection(
+        coord: GeoParser.Coord,
+        title: String,
+        accuracyM: Float,
+        detail: String,
+    ) {
+        selectedMapCoord = coord
+        selectedMapTitle = title
+        selectedMapAccuracyM = accuracyM
+        b.txtMapTargetTitle.text = title
+        b.txtMapTargetMeta.text = detail
+        b.btnNavigateGoogleMaps.isEnabled = true
+        renderMapMarker(coord, title, accuracyM)
+    }
+
+    private fun renderMapMarker(coord: GeoParser.Coord, title: String, accuracyM: Float) {
+        val gm = googleMap
+        if (gm != null && BuildConfig.MAPS_API_KEY.isNotBlank()) {
+            val pos = LatLng(coord.lat, coord.lon)
+            gm.clear()
+            gm.addMarker(MarkerOptions().position(pos).title(title))
+            gm.addCircle(
+                CircleOptions()
+                    .center(pos)
+                    .radius(accuracyM.toDouble().coerceAtLeast(15.0))
+                    .strokeWidth(2f)
+                    .strokeColor(0xFF14532D.toInt())
+                    .fillColor(0x2814532D)
+            )
+            gm.animateCamera(CameraUpdateFactory.newLatLngZoom(pos, 16f))
+            return
+        }
+
+        val safeTitle = title.replace("'", "").replace("<", "").replace(">", "")
+        val radius = accuracyM.toDouble().coerceIn(15.0, 250.0)
+        val html = """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+              <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+              <style>
+                html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #EFECE5; font-family: sans-serif; }
+                .offline-note { padding: 24px; color: #18181B; font-size: 14px; }
+              </style>
+            </head>
+            <body>
+              <div id="map"></div>
+              <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+              <script>
+                (function() {
+                  var lat = ${coord.lat}, lon = ${coord.lon};
+                  if (typeof L === 'undefined') {
+                    document.getElementById('map').innerHTML =
+                      '<div class="offline-note"><b>$safeTitle</b><br/>Koordinat: ' + lat.toFixed(6) + ', ' + lon.toFixed(6) + '<br/><br/>Peta visual memerlukan koneksi internet, tetapi tombol <b>Ikuti Arah di Google Maps</b> tetap dapat dibuka.</div>';
+                    return;
+                  }
+                  var map = L.map('map', { zoomControl: true }).setView([lat, lon], 16);
+                  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                  }).addTo(map);
+                  L.circle([lat, lon], { radius: $radius, color: '#14532D', fillColor: '#14532D', fillOpacity: 0.16, weight: 2 }).addTo(map);
+                  L.marker([lat, lon]).addTo(map).bindPopup('<b>$safeTitle</b>').openPopup();
+                })();
+              </script>
+            </body>
+            </html>
+        """.trimIndent()
+        b.webMapView.loadDataWithBaseURL("https://guarddroid.local/", html, "text/html", "UTF-8", null)
+    }
+
+    private fun launchGoogleMapsNavigation() {
+        val coord = selectedMapCoord ?: return
+        val mode = when (b.toggleNavMode.checkedButtonId) {
+            R.id.btnModeMotor -> "l"
+            R.id.btnModeWalk -> "w"
+            else -> "d"
+        }
+        val navIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GeoParser.googleNavigationUri(coord, mode))).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        if (navIntent.resolveActivity(packageManager) != null) {
+            startActivity(navIntent)
+        } else {
+            // Fallback to universal Google Maps web directions if Maps app is absent
+            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GeoParser.googleDirectionsUrl(coord)))
+            runCatching { startActivity(webIntent) }.onFailure {
+                Toast.makeText(this, "Aplikasi Google Maps tidak ditemukan", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // ---- Real-World Recovery Guide & Share ----------------------------------
+
+    private fun showEmergencyGuideDialog() {
+        val code = activeCodeOrPlaceholder()
+        val pinPart = if (prefs.pinEnabled && prefs.pin.trim().length >= 4) {
+            " Jika meminjam HP orang lain, kirim: $code ${prefs.pin.trim()}."
+        } else {
+            ""
+        }
+        val msg = "Langkah nyata saat HP ini hilang:\n\n" +
+            "1. Di HP yang dipakai melacak (HP kedua / keluarga)\n" +
+            "Tidak perlu Shizuku, tidak perlu root, bahkan tidak wajib instal GuardDroid. Cukup kirim SMS '$code' ke nomor HP ini.$pinPart " +
+            "SMS balasan langsung memuat tautan Peta dan tautan Arah Google Maps (sekali ketuk langsung navigasi). Jika GuardDroid juga dipasang di HP kedua, Anda bisa menempel SMS balasan di tab Peta untuk melihat jarak dan arah kompas.\n\n" +
+            "2. Jika HP dimatikan, direstart, atau Mode Pesawat\n" +
+            "Saat daya HP mati total, perangkat keras tidak dapat memancarkan sinyal. " +
+            "Namun GuardDroid mencatat dan berupaya mengirim lokasi terakhir tepat sebelum mati. " +
+            "Begitu HP dinyalakan kembali atau keluar Mode Pesawat, laporan tertunda dan lokasi terbaru langsung dikirim otomatis ke kontak darurat.\n\n" +
+            "3. Keunggulan HP utama yang sudah Root (Magisk / KernelSU / APatch)\n" +
+            "Jika Anda sudah mengotorisasi akses root secara permanen di Pengaturan > Opsi lanjutan > Uji & Otorisasi Akses Root (pilih Izinkan Selamanya), maka walaupun HP di-restart atau dimatikan lalu hidup kembali, GuardDroid langsung bisa mengontrol HP lagi (menyalakan GPS, data seluler, Wi-Fi, dan mematikan Mode Pesawat) secara otomatis tanpa perlu menyalakan Shizuku ulang.\n\n" +
+            "4. Pencuri mengganti SIM atau salah sandi 3x\n" +
+            "GuardDroid otomatis mendeteksi kartu SIM baru maupun 3x gagal buka kunci layar, lalu mengirim lokasi dan rute Google Maps diam-diam ke kontak darurat.\n\n" +
+            "5. HP dibawa bergerak atau ingin dikunci\n" +
+            "Kirim '$code TRACK' (lacak tiap 2 menit), '$code LOCK' (kunci layar), '$code RING' (alarm keras), '$code FLASH' (senter SOS), atau '$code MSG <pesan>' (pesan di layar kunci)."
+
+        AlertDialog.Builder(this)
+            .setTitle("Panduan Saat HP Hilang")
+            .setMessage(msg)
+            .setPositiveButton("Bagikan ke Kontak") { _, _ -> shareRecoveryCard() }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun shareRecoveryCard() {
+        val text = buildShareableGuideText()
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Panduan Darurat Pelacakan HP (GuardDroid)")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(share, "Bagikan kartu darurat ke kontak terpercaya"))
+    }
+
+    private fun buildShareableGuideText(): String {
+        val code = activeCodeOrPlaceholder()
+        val pinLine = if (prefs.pinEnabled && prefs.pin.trim().length >= 4) {
+            "\nDari HP pinjaman (tidak terdaftar), sertakan PIN: $code ${prefs.pin.trim()} <PERINTAH>"
+        } else {
+            ""
+        }
+        return buildString {
+            append("Panduan Darurat GuardDroid (Pelacakan HP via SMS)\n")
+            append("Kirim SMS berikut ke nomor HP saya jika hilang (tidak butuh internet):\n\n")
+            append("- Lacak lokasi sekarang: $code\n")
+            append("- Lacak berkala tiap 2 menit: $code TRACK\n")
+            append("- Hentikan pelacakan: $code TRACK STOP\n")
+            append("- Bunyikan alarm keras: $code RING\n")
+            append("- Matikan alarm: $code STOP\n")
+            append("- Kunci layar jarak jauh: $code LOCK\n")
+            append("- Cek status baterai & GPS: $code STATUS")
+            append(pinLine)
+            append("\n\nCatatan: Jika HP dimatikan/Mode Pesawat, lokasi terakhir dicatat sebelum mati dan laporan terbaru akan terkirim otomatis begitu HP menyala kembali atau SIM diganti.")
+        }
+    }
+
+    // ---- Permission Actions -------------------------------------------------
+
+    private fun requestSmsPermission() {
+        val missing = listOf(
+            Manifest.permission.RECEIVE_SMS,
+            Manifest.permission.SEND_SMS,
+        ).filter { !isGranted(it) }
+        if (missing.isEmpty()) {
+            Toast.makeText(this, "Izin SMS sudah aktif", Toast.LENGTH_SHORT).show()
+            return
+        }
+        launchPermissionGroup("SMS", missing)
+    }
+
+    private fun requestLocationPermission() {
+        val hasFine = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val hasCoarse = isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (!hasFine && !hasCoarse) {
+            launchPermissionGroup(
+                "Lokasi",
+                listOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle("Aktifkan lokasi sepanjang waktu")
+                .setMessage(
+                    "Di layar berikutnya, pilih 'Izinkan sepanjang waktu' (Allow all the time) " +
+                        "dan aktifkan lokasi persis agar pelacakan tetap bekerja saat layar HP mati."
+                )
+                .setPositiveButton("Lanjutkan") { _, _ ->
+                    lastPermRequestAt = SystemClock.elapsedRealtime()
+                    bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                }
+                .setNegativeButton("Batal", null)
+                .show()
+            return
+        }
+        if (!hasFine) {
+            launchPermissionGroup(
+                "Lokasi persis",
+                listOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+            return
+        }
+        Toast.makeText(this, "Izin lokasi sepanjang waktu sudah aktif", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun requestPhonePermission() {
+        if (isGranted(Manifest.permission.READ_PHONE_STATE)) {
+            Toast.makeText(this, "Izin kartu SIM sudah aktif", Toast.LENGTH_SHORT).show()
+            return
+        }
+        launchPermissionGroup("Kartu SIM", listOf(Manifest.permission.READ_PHONE_STATE))
+    }
+
+    private fun requestNotifPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (isGranted(Manifest.permission.POST_NOTIFICATIONS)) {
+            Toast.makeText(this, "Izin notifikasi sudah aktif", Toast.LENGTH_SHORT).show()
+            return
+        }
+        launchPermissionGroup("Notifikasi", listOf(Manifest.permission.POST_NOTIFICATIONS))
+    }
+
+    private fun launchPermissionGroup(label: String, perms: List<String>) {
+        lastPermLabel = label
+        lastPermRequestAt = SystemClock.elapsedRealtime()
+        groupPermLauncher.launch(perms.toTypedArray())
+    }
+
+    private fun showRestrictedSettingsDialog(label: String) {
+        val shizukuTip = if (PrivilegedShell.isShizukuReady()) {
+            "\n\nShizuku terdeteksi aktif: Anda juga dapat memakai tombol 'Izinkan semua akses otomatis via Shizuku' di Pengaturan > Opsi lanjutan."
+        } else {
+            ""
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Izin $label diblokir Android")
+            .setMessage(
+                "Android 13 ke atas membatasi izin sensitif untuk aplikasi APK yang dipasang manual.\n\n" +
+                    "Cara mengaktifkan:\n" +
+                    "1. Ketuk 'Buka Info Aplikasi' di bawah.\n" +
+                    "2. Ketuk ikon titik tiga di pojok kanan atas, lalu pilih 'Izinkan pengaturan terbatas'.\n" +
+                    "3. Masuk ke menu 'Izin', lalu aktifkan SMS, Lokasi (Izinkan sepanjang waktu), dan Telepon." +
+                    shizukuTip
+            )
+            .setPositiveButton("Buka Info Aplikasi") { _, _ -> openAppSettings() }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun showPermissionsDialog() {
+        val smsOk = isGranted(Manifest.permission.RECEIVE_SMS) && isGranted(Manifest.permission.SEND_SMS)
+        val fineLocOk = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val bgLocOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else fineLocOk
+        val phoneOk = isGranted(Manifest.permission.READ_PHONE_STATE)
+        val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            isGranted(Manifest.permission.POST_NOTIFICATIONS)
+        } else true
+        val pm = getSystemService(PowerManager::class.java)
+        val batteryExempt = pm?.isIgnoringBatteryOptimizations(packageName) == true
+
+        val items = mutableListOf(
+            "Izin SMS: ${if (smsOk) "Aktif" else "Belum diizinkan"}",
+            "Lokasi sepanjang waktu: ${if (fineLocOk && bgLocOk) "Aktif" else "Perlu diatur"}",
+            "Deteksi kartu SIM: ${if (phoneOk) "Aktif" else "Belum diizinkan"}",
+            "Bebas pembatasan baterai: ${if (batteryExempt) "Aktif" else "Perlu diatur"}",
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            items += "Notifikasi: ${if (notifOk) "Aktif" else "Belum diizinkan"}"
+        }
+        items += "Buka Info Aplikasi Android"
+
+        AlertDialog.Builder(this)
+            .setTitle("Izin perangkat")
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> requestSmsPermission()
+                    1 -> requestLocationPermission()
+                    2 -> requestPhonePermission()
+                    3 -> requestBatteryExemption()
+                    4 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        requestNotifPermission()
+                    } else {
+                        openAppSettings()
+                    }
+                    else -> openAppSettings()
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun showSimDialog() {
+        val sim = SimMonitor.inspect(this)
+        AlertDialog.Builder(this)
+            .setTitle("Kartu SIM terlindungi")
+            .setMessage(
+                "Kartu SIM aktif saat ini: ${sim.readable}\n\n" +
+                    "GuardDroid memantau perubahan kartu SIM untuk mengirim peringatan lokasi otomatis ke kontak darurat pertama. " +
+                    "Jika Anda baru saja mengganti kartu SIM sendiri, ketuk Perbarui."
+            )
+            .setPositiveButton("Perbarui") { _, _ ->
+                val label = SimMonitor.resetBaseline(this, prefs)
+                EventLog.append(this, "SIM_SYNC", "Kartu SIM utama diperbarui ($label)")
+                refreshAll()
+                Toast.makeText(this, "Kartu SIM utama diperbarui: $label", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+        startActivity(intent)
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun requestBatteryExemption() {
+        val pm = getSystemService(PowerManager::class.java)
+        if (pm?.isIgnoringBatteryOptimizations(packageName) == true) {
+            Toast.makeText(this, "GuardDroid sudah bebas pembatasan baterai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    private fun toggleAdmin() {
+        if (AdminReceiver.isActive(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Nonaktifkan anti-hapus?")
+                .setMessage("Jika dimatikan, aplikasi dapat dicopot tanpa membuka pengaturan keamanan dan perintah SMS LOCK tidak dapat mengunci layar.")
+                .setPositiveButton("Nonaktifkan") { _, _ ->
+                    AdminReceiver.dpm(this).removeActiveAdmin(AdminReceiver.component(this))
+                    EventLog.append(this, "ADMIN", "Anti-hapus dimatikan")
+                    Toast.makeText(this, "Anti-hapus dinonaktifkan", Toast.LENGTH_SHORT).show()
+                    refreshAll()
+                }
+                .setNegativeButton("Batal", null)
+                .show()
+        } else {
+            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, AdminReceiver.component(this@MainActivity))
+                putExtra(
+                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    "Mencegah pencopotan aplikasi tanpa izin pemilik dan mengaktifkan kunci layar jarak jauh lewat perintah SMS LOCK.",
+                )
+            }
+            runCatching { startActivity(intent) }.onFailure {
+                showRestrictedSettingsDialog("Anti-hapus (Device Admin)")
+            }
+        }
+    }
+
+    private fun handleShizukuAction() {
+        val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        if (!running) {
+            showShizukuGuide()
+            return
+        }
+        val authorized = runCatching {
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+        if (authorized) {
+            Toast.makeText(this, "Shizuku sudah terhubung", Toast.LENGTH_SHORT).show()
+        } else {
+            Shizuku.requestPermission(SHIZUKU_REQ)
+        }
+    }
+
+    private fun testAndAuthorizeRoot() {
+        b.btnTestRoot.isEnabled = false
+        b.btnTestRoot.text = "Memeriksa akses root..."
+        lifecycleScope.launch {
+            try {
+                val ok = PrivilegedShell.testRootAccess(prefs)
+                if (ok) {
+                    EventLog.append(this@MainActivity, "SHIZUKU", "Akses root (su) terotorisasi permanen")
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Akses root aktif! Pastikan izin di Magisk/KernelSU diatur ke Selamanya.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Akses root tidak tersedia atau ditolak.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                b.btnTestRoot.isEnabled = true
+                refreshAll()
+            }
+        }
+    }
+
+    private fun grantPermissionsViaShizuku() {
+        b.btnShizukuGrant.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val res = PrivilegedShell.grantSelfPermissions(this@MainActivity, prefs)
+                if (res is PrivilegedShell.Result.Ok) {
+                    SimMonitor.ensureBaseline(this@MainActivity, prefs)
+                    EventLog.append(this@MainActivity, "SHIZUKU", "Seluruh izin diaktifkan otomatis")
+                    Toast.makeText(this@MainActivity, "Seluruh izin berhasil diaktifkan", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Shizuku belum aktif", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                b.btnShizukuGrant.isEnabled = true
+                refreshAll()
+            }
+        }
+    }
+
+    private fun showShizukuGuide() {
+        AlertDialog.Builder(this)
+            .setTitle("Panduan Shizuku & Root")
+            .setMessage(
+                "Akses sistem memungkinkan GuardDroid menyalakan kembali GPS, data seluler, Wi-Fi, dan mematikan Mode Pesawat dari jarak jauh.\n\n" +
+                    "Opsi 1: HP Sudah Root (Magisk / KernelSU / APatch) - Paling Tahan Restart\n" +
+                    "1. Anda tidak wajib menginstal Shizuku.\n" +
+                    "2. Ketuk 'Uji & Otorisasi Akses Root' di Opsi lanjutan.\n" +
+                    "3. Pilih 'Izinkan Selamanya' di dialog Magisk/KernelSU.\n" +
+                    "4. Meski HP direstart, kontrol jarak jauh langsung aktif kembali otomatis saat HP hidup.\n\n" +
+                    "Opsi 2: Tanpa Root via Shizuku (Android 11+)\n" +
+                    "1. Pasang aplikasi Shizuku dari Google Play Store.\n" +
+                    "2. Aktifkan Opsi Pengembang > nyalakan Wireless Debugging (terhubung Wi-Fi).\n" +
+                    "3. Buka Shizuku > Pairing > masukkan kode 6 digit > ketuk Start.\n" +
+                    "4. Kembali ke sini lalu ketuk Hubungkan Shizuku.\n" +
+                    "Catatan: Shizuku non-root berhenti saat HP direstart dan perlu dijalankan ulang.\n\n" +
+                    "Catatan HP Pelacak: HP kedua yang dipakai mengirim SMS pelacakan tidak perlu Shizuku maupun root."
+            )
+            .setPositiveButton("Tutup", null)
+            .show()
+    }
+
+    // ---- Optional Device Verification Menu (tucked cleanly in Tab 2) --------
+
+    private fun showVerifyMenuDialog() {
+        val options = arrayOf(
+            "Periksa pembacaan lokasi GPS",
+            "Kirim laporan SMS uji ke kontak darurat",
+            if (AlarmPlayer.isRinging) "Hentikan alarm uji" else "Bunyikan alarm uji (5 detik)",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Verifikasi kesiapan perangkat")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> runGpsVerify()
+                    1 -> sendVerifySms()
+                    2 -> toggleVerifyAlarm()
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun runGpsVerify() {
+        b.txtVerifyResult.visibility = View.VISIBLE
+        if (!Locator.hasPermission(this)) {
+            b.txtVerifyResult.setTextColor(ContextCompat.getColor(this, R.color.guarddroid_status_err))
+            b.txtVerifyResult.text = "Izin lokasi belum aktif. Aktifkan melalui tab Beranda terlebih dahulu."
+            return
+        }
+        b.progressVerify.visibility = View.VISIBLE
+        b.btnVerifyDevice.isEnabled = false
+        b.txtVerifyResult.setTextColor(ContextCompat.getColor(this, R.color.guarddroid_text_secondary))
+        b.txtVerifyResult.text = "Memeriksa sinyal GPS perangkat..."
+
+        lifecycleScope.launch {
+            try {
+                val loc = Locator.current(this@MainActivity)
+                val report = Reporter.locationReport(this@MainActivity, loc)
+                b.txtVerifyResult.setTextColor(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        if (loc != null) R.color.guarddroid_text_primary else R.color.guarddroid_status_warn,
+                    )
+                )
+                b.txtVerifyResult.text = report
+                EventLog.append(
+                    this@MainActivity,
+                    "TEST_GPS",
+                    if (loc != null) "Lokasi terbaca (+/-${loc.accuracy.toInt()}m)" else "Sinyal GPS belum tersedia",
+                )
+                refreshHistory()
+            } catch (e: Exception) {
+                b.txtVerifyResult.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.guarddroid_status_err))
+                b.txtVerifyResult.text = "Gagal memeriksa GPS: ${e.message}"
+            } finally {
+                b.progressVerify.visibility = View.GONE
+                b.btnVerifyDevice.isEnabled = true
+            }
+        }
+    }
+
+    private fun sendVerifySms() {
+        b.txtVerifyResult.visibility = View.VISIBLE
+        val owner = prefs.ownerNumber
+        if (owner.isBlank()) {
+            b.txtVerifyResult.setTextColor(ContextCompat.getColor(this, R.color.guarddroid_status_err))
+            b.txtVerifyResult.text = "Belum ada kontak darurat. Tambahkan nomor tujuan di tab Pengaturan."
+            return
+        }
+        if (!isGranted(Manifest.permission.SEND_SMS)) {
+            b.txtVerifyResult.setTextColor(ContextCompat.getColor(this, R.color.guarddroid_status_err))
+            b.txtVerifyResult.text = "Izin SMS belum aktif. Aktifkan di tab Beranda terlebih dahulu."
+            return
+        }
+        b.progressVerify.visibility = View.VISIBLE
+        b.btnVerifyDevice.isEnabled = false
+        b.txtVerifyResult.setTextColor(ContextCompat.getColor(this, R.color.guarddroid_text_secondary))
+        b.txtVerifyResult.text = "Mengirim laporan verifikasi ke $owner..."
+
+        lifecycleScope.launch {
+            try {
+                val loc = if (Locator.hasPermission(this@MainActivity)) {
+                    Locator.current(this@MainActivity)
+                } else null
+                val body = Reporter.locationReport(this@MainActivity, loc, "[Verifikasi GuardDroid]")
+                val res = Reporter.sendSmsDetailed(this@MainActivity, owner, body)
+                b.txtVerifyResult.setTextColor(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        if (res.sent) R.color.guarddroid_status_ok else R.color.guarddroid_status_err,
+                    )
+                )
+                b.txtVerifyResult.text = if (res.sent) {
+                    "Laporan SMS berhasil dikirim ke $owner."
+                } else {
+                    "Gagal mengirim SMS ke $owner (${res.errorDetail})."
+                }
+                EventLog.append(
+                    this@MainActivity,
+                    "TEST_SMS",
+                    if (res.sent) "Terkirim ke $owner" else "Gagal: ${res.errorDetail}",
+                )
+                refreshHistory()
+            } catch (e: Exception) {
+                b.txtVerifyResult.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.guarddroid_status_err))
+                b.txtVerifyResult.text = "Gagal mengirim SMS: ${e.message}"
+            } finally {
+                b.progressVerify.visibility = View.GONE
+                b.btnVerifyDevice.isEnabled = true
+            }
+        }
+    }
+
+    private fun toggleVerifyAlarm() {
+        b.txtVerifyResult.visibility = View.VISIBLE
+        if (AlarmPlayer.isRinging) {
+            AlarmPlayer.stop()
+            alarmTestJob?.cancel()
+            b.txtVerifyResult.setTextColor(ContextCompat.getColor(this, R.color.guarddroid_text_secondary))
+            b.txtVerifyResult.text = "Alarm dihentikan."
+            return
+        }
+        b.txtVerifyResult.setTextColor(ContextCompat.getColor(this, R.color.guarddroid_status_warn))
+        b.txtVerifyResult.text = "Alarm berbunyi selama 5 detik pada volume maksimal..."
+        alarmTestJob = lifecycleScope.launch {
+            try {
+                AlarmPlayer.ring(this@MainActivity, 5)
+                EventLog.append(this@MainActivity, "TEST_RING", "Alarm 5 detik berhasil berbunyi")
+                b.txtVerifyResult.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.guarddroid_status_ok))
+                b.txtVerifyResult.text = "Alarm selesai dan volume dikembalikan normal."
+            } finally {
+                refreshHistory()
+            }
+        }
+    }
+
+    // ---- Settings Save ------------------------------------------------------
+
+    private fun populateSettingsFields() {
+        b.editCode.setText(prefs.secretCode)
+        b.editTrusted.setText(prefs.trustedContacts)
+        b.switchPin.isChecked = prefs.pinEnabled
+        b.layoutPin.visibility = if (prefs.pinEnabled) View.VISIBLE else View.GONE
+        b.editPin.setText(prefs.pin)
+        b.switchShizuku.isChecked = prefs.useShizuku
+        b.switchRoot.isChecked = prefs.attemptRootData
+        b.switchAutoData.isChecked = prefs.autoEnableData
+        b.switchAutoLoc.isChecked = prefs.autoEnableLocation
+        b.switchAutoWifi.isChecked = prefs.autoEnableWifi
+        b.switchStealthWipe.isChecked = prefs.stealthWipeSms
+        b.switchRing.isChecked = prefs.ringEnabled
+        b.switchSim.isChecked = prefs.simChangeAlert
+        b.switchShutdown.isChecked = prefs.shutdownAlert
+        b.switchBoot.isChecked = prefs.bootLocationAlert
+        b.switchIntruder.isChecked = prefs.intruderAlert
+        b.switchBattery.isChecked = prefs.lowBatteryAlert
+    }
+
+    private fun saveSettings() {
+        val code = b.editCode.text?.toString().orEmpty().trim()
+        val trusted = b.editTrusted.text?.toString().orEmpty().trim()
+        val pinEnabled = b.switchPin.isChecked
+        val pin = b.editPin.text?.toString().orEmpty().trim()
+
+        b.layoutCode.error = null
+        b.layoutPin.error = null
+
+        if (code.length < CommandRouter.MIN_CODE_LEN) {
+            b.layoutCode.error = "Minimal ${CommandRouter.MIN_CODE_LEN} karakter"
+            b.editCode.requestFocus()
+            return
+        }
+        if (code.any { it.isWhitespace() }) {
+            b.layoutCode.error = "Tidak boleh mengandung spasi"
+            b.editCode.requestFocus()
+            return
+        }
+        if (pinEnabled && pin.length < 4) {
+            b.layoutPin.error = "Minimal 4 karakter atau matikan sakelar PIN"
+            b.editPin.requestFocus()
+            return
+        }
+        if (pinEnabled && pin.any { it.isWhitespace() }) {
+            b.layoutPin.error = "PIN tidak boleh mengandung spasi"
+            b.editPin.requestFocus()
+            return
+        }
+
+        prefs.secretCode = code
+        prefs.trustedContacts = trusted
+        prefs.pinEnabled = pinEnabled
+        prefs.pin = pin
+        prefs.useShizuku = b.switchShizuku.isChecked
+        prefs.attemptRootData = b.switchRoot.isChecked
+        prefs.autoEnableData = b.switchAutoData.isChecked
+        prefs.autoEnableLocation = b.switchAutoLoc.isChecked
+        prefs.autoEnableWifi = b.switchAutoWifi.isChecked
+        prefs.stealthWipeSms = b.switchStealthWipe.isChecked
+        prefs.ringEnabled = b.switchRing.isChecked
+        prefs.simChangeAlert = b.switchSim.isChecked
+        prefs.shutdownAlert = b.switchShutdown.isChecked
+        prefs.bootLocationAlert = b.switchBoot.isChecked
+        prefs.intruderAlert = b.switchIntruder.isChecked
+        prefs.lowBatteryAlert = b.switchBattery.isChecked
+
+        SimMonitor.ensureBaseline(this, prefs)
+        EventLog.append(this, "CONFIG", "Kode & preferensi disimpan")
+
+        val needsContact = (prefs.simChangeAlert || prefs.lowBatteryAlert || prefs.shutdownAlert || prefs.bootLocationAlert) && trusted.isBlank()
+        b.txtSaveFeedback.text = if (needsContact) {
+            "Perubahan disimpan. Tambahkan minimal 1 kontak darurat agar peringatan otomatis punya nomor tujuan."
+        } else {
+            "Perubahan berhasil disimpan."
+        }
+        b.txtSaveFeedback.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (needsContact) R.color.guarddroid_status_warn else R.color.guarddroid_status_ok,
+            )
+        )
+        b.txtSaveFeedback.visibility = View.VISIBLE
+        Toast.makeText(this, "Pengaturan disimpan", Toast.LENGTH_SHORT).show()
+        refreshAll()
+    }
+
+    private fun copyText(label: String, text: String, toastMsg: String) {
+        val cm = getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun copyAllCommandsToClipboard() {
+        copyText("Panduan GuardDroid", buildShareableGuideText(), "Panduan perintah disalin")
+    }
+
+    private fun activeCodeOrPlaceholder(): String {
+        val c = prefs.secretCode.trim()
+        return if (c.length >= CommandRouter.MIN_CODE_LEN) c else "KODEANDA"
+    }
+
+    // ---- UI Refresh ---------------------------------------------------------
+
+    private fun isGranted(perm: String): Boolean =
+        ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
+
+    private fun selectableBgRes(): Int {
+        val out = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
+        return out.resourceId
+    }
+
+    private fun refreshAll() {
+        val smsOk = isGranted(Manifest.permission.RECEIVE_SMS) && isGranted(Manifest.permission.SEND_SMS)
+        val fineLocOk = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val bgLocOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else fineLocOk
+        val phoneOk = isGranted(Manifest.permission.READ_PHONE_STATE)
+        val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            isGranted(Manifest.permission.POST_NOTIFICATIONS)
+        } else true
+        val pm = getSystemService(PowerManager::class.java)
+        val batteryExempt = pm?.isIgnoringBatteryOptimizations(packageName) == true
+        val adminOn = AdminReceiver.isActive(this)
+        val shizukuRunning = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        val shizukuAuth = shizukuRunning &&
+            runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+        val code = prefs.secretCode.trim()
+        val codeReady = code.length >= CommandRouter.MIN_CODE_LEN
+
+        val okColor = ContextCompat.getColor(this, R.color.guarddroid_status_ok)
+        val warnColor = ContextCompat.getColor(this, R.color.guarddroid_status_warn)
+        val primaryColor = ContextCompat.getColor(this, R.color.guarddroid_primary)
+        val textPrimary = ContextCompat.getColor(this, R.color.guarddroid_text_primary)
+        val textSecondary = ContextCompat.getColor(this, R.color.guarddroid_text_secondary)
+        val dividerColor = ContextCompat.getColor(this, R.color.guarddroid_divider)
+
+        data class TodoItem(val title: String, val subtitle: String, val cta: String, val onClick: () -> Unit)
+        val todos = mutableListOf<TodoItem>()
+        if (!smsOk) {
+            todos += TodoItem("Aktifkan izin SMS", "Diperlukan untuk menerima perintah dan membalas lokasi", "Izinkan") {
+                requestSmsPermission()
+            }
+        }
+        if (!fineLocOk || !bgLocOk) {
+            todos += TodoItem(
+                "Izinkan lokasi sepanjang waktu",
+                "Agar lokasi tetap terbaca saat layar HP terkunci",
+                if (fineLocOk) "Ubah" else "Izinkan",
+            ) { requestLocationPermission() }
+        }
+        if (!phoneOk) {
+            todos += TodoItem("Aktifkan deteksi kartu SIM", "Untuk peringatan ganti SIM dan dukungan Dual-SIM", "Izinkan") {
+                requestPhonePermission()
+            }
+        }
+        if (!batteryExempt) {
+            todos += TodoItem("Bebaskan dari hemat baterai", "Agar aplikasi tetap siaga saat layar mati", "Atur") {
+                requestBatteryExemption()
+            }
+        }
+        if (!codeReady) {
+            todos += TodoItem("Buat kode rahasia SMS", "Kata kunci unik untuk melacak HP Anda", "Buat") {
+                b.bottomNav.selectedItemId = R.id.nav_settings
+                b.editCode.requestFocus()
+            }
+        }
+
+        if (todos.isEmpty()) {
+            b.imgHeroShield.imageTintList = ColorStateList.valueOf(primaryColor)
+            b.txtHeroTitle.text = "Perangkat Terlindungi"
+            b.txtHeroTitle.setTextColor(okColor)
+            b.txtHeroSubtitle.text = if (adminOn) {
+                "Siap dilacak via SMS meski tanpa internet, dan terlindungi dari penghapusan."
+            } else {
+                "Siap dilacak via SMS meski tanpa internet. Aktifkan anti-hapus untuk keamanan penuh."
+            }
+            b.sectionTodo.visibility = View.GONE
+        } else {
+            b.imgHeroShield.imageTintList = ColorStateList.valueOf(warnColor)
+            b.txtHeroTitle.text = "Lengkapi Perlindungan"
+            b.txtHeroTitle.setTextColor(textPrimary)
+            b.txtHeroSubtitle.text = "${todos.size} langkah lagi agar HP siap dilacak saat hilang."
+            b.sectionTodo.visibility = View.VISIBLE
+            b.todoListContainer.removeAllViews()
+            todos.forEachIndexed { idx, item ->
+                b.todoListContainer.addView(buildActionRow(item.title, item.subtitle, item.cta, warnColor, item.onClick))
+                if (idx < todos.lastIndex) {
+                    b.todoListContainer.addView(buildInsetDivider(dividerColor))
+                }
+            }
+        }
+
+        b.valSummaryCode.text = if (codeReady) "Aktif • $code" else "Belum diatur"
+        b.valSummaryCode.setTextColor(if (codeReady) textSecondary else warnColor)
+
+        val trustedList = prefs.trustedList()
+        b.valSummaryContacts.text = when {
+            trustedList.isEmpty() && prefs.pinEnabled -> "Mode PIN darurat aktif"
+            trustedList.isEmpty() -> "Belum ditambahkan (disarankan)"
+            trustedList.size == 1 && prefs.pinEnabled -> "${trustedList.first()} • PIN darurat aktif"
+            trustedList.size == 1 -> trustedList.first()
+            else -> "${trustedList.first()} (+${trustedList.size - 1} lainnya)"
+        }
+
+        b.valSummaryAdmin.text = if (adminOn) "Aktif • Aplikasi sulit dihapus & bisa dikunci" else "Belum aktif"
+        b.actionSummaryAdmin.text = if (adminOn) "Aktif" else "Aktifkan"
+        b.actionSummaryAdmin.setTextColor(if (adminOn) okColor else primaryColor)
+
+        val sim = SimMonitor.inspect(this)
+        b.valSummarySim.text = sim.readable
+
+        val pendingCount = PendingSmsQueue.count(this)
+        b.valSummaryOffline.text = when {
+            pendingCount > 0 -> "$pendingCount laporan menunggu sinyal; akan terkirim otomatis"
+            prefs.shutdownAlert && prefs.bootLocationAlert -> "Catat sebelum mati & kirim lokasi tiap menyala kembali"
+            prefs.shutdownAlert -> "Catat lokasi terakhir sebelum mati & antrean otomatis saat offline"
+            else -> "Antrean SMS otomatis saat keluar Mode Pesawat / sinyal kembali"
+        }
+
+        val totalChecks = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 5 else 4
+        val activeChecks = listOfNotNull(
+            smsOk,
+            fineLocOk && bgLocOk,
+            phoneOk,
+            batteryExempt,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifOk else null,
+        ).count { it }
+        b.valPermissionsCount.text = "$activeChecks/$totalChecks aktif"
+        b.valPermissionsCount.setTextColor(if (activeChecks == totalChecks) okColor else warnColor)
+
+        val rootReady = prefs.rootVerified || PrivilegedShell.isRootBinaryPresent()
+        b.txtShizukuStatusAdv.text = when {
+            shizukuAuth && prefs.rootVerified ->
+                "Shizuku & Root aktif: pemulihan penuh siap (GPS, data, Wi-Fi, Mode Pesawat & hapus SMS)."
+            shizukuAuth ->
+                "Shizuku aktif: GuardDroid dapat menyalakan GPS, data seluler, dan Wi-Fi jarak jauh."
+            prefs.rootVerified ->
+                "Root (su) terotorisasi: pemulihan penuh aktif meski setelah HP direstart."
+            shizukuRunning ->
+                "Shizuku berjalan di HP ini. Ketuk Hubungkan Shizuku untuk menyetujui akses."
+            PrivilegedShell.isRootBinaryPresent() ->
+                "Biner root terdeteksi. Ketuk Uji & Otorisasi Akses Root agar Magisk/KernelSU memberi izin permanen."
+            else ->
+                "Shizuku/root belum aktif. Opsional, berguna agar GPS, data & Mode Pesawat bisa dipulihkan jarak jauh."
+        }
+        b.btnShizukuConnect.text = if (shizukuAuth) "Shizuku Terhubung" else "Hubungkan Shizuku"
+        b.btnShizukuConnect.isEnabled = !shizukuAuth
+        b.btnTestRoot.text = if (prefs.rootVerified) "Root Terotorisasi (Uji Ulang)" else "Uji & Otorisasi Akses Root (Magisk/KernelSU)"
+        val anyPermMissing = activeChecks < totalChecks
+        b.btnShizukuGrant.visibility = if ((shizukuAuth || rootReady) && anyPermMissing) View.VISIBLE else View.GONE
+
+        refreshCommandRows()
+        refreshHistory()
+    }
+
+    private fun refreshCommandRows() {
+        val code = activeCodeOrPlaceholder()
+        val commands = listOf(
+            Triple("Lacak lokasi & rute arah", code, "Kirim tautan peta + arah navigasi Google Maps"),
+            Triple("Lacak berkala tiap 2 menit", "$code TRACK", "Kirim pembaruan lokasi 10 kali"),
+            Triple("Hentikan pelacakan berkala", "$code TRACK STOP", "Berhenti mengirim lokasi berkala"),
+            Triple("Bunyikan alarm keras", "$code RING", "Berbunyi 30 detik meski mode senyap"),
+            Triple("Kedipkan senter SOS", "$code FLASH", "Nyalakan senter kedip 20 detik di tempat gelap"),
+            Triple("Tampilkan pesan di layar", "$code MSG HP ini hilang, hubungi saya", "Tampil di layar kunci dengan tombol panggil"),
+            Triple("Matikan alarm & senter", "$code STOP", "Hentikan alarm, senter, dan pelacakan"),
+            Triple("Kunci layar sekarang", "$code LOCK", "Kunci layar HP dari jarak jauh"),
+            Triple("Cek baterai & status HP", "$code STATUS", "Info baterai, GPS, jaringan & SIM"),
+        )
+
+        val dividerColor = ContextCompat.getColor(this, R.color.guarddroid_divider)
+        val primaryColor = ContextCompat.getColor(this, R.color.guarddroid_primary)
+
+        b.commandRowsContainer.removeAllViews()
+        commands.forEachIndexed { idx, (title, sms, desc) ->
+            b.commandRowsContainer.addView(
+                buildActionRow(
+                    title = title,
+                    subtitle = "$sms  •  $desc",
+                    cta = "Salin",
+                    ctaColor = primaryColor,
+                ) {
+                    copyText(title, sms, "Disalin: $sms")
+                }
+            )
+            if (idx < commands.lastIndex) {
+                b.commandRowsContainer.addView(buildInsetDivider(dividerColor))
+            }
+        }
+
+        if (prefs.pinEnabled && prefs.pin.trim().length >= 4) {
+            b.txtPinNote.visibility = View.VISIBLE
+            b.txtPinNote.text = "Dari HP pinjaman yang belum terdaftar, selipkan PIN darurat Anda: $code ${prefs.pin.trim()}"
+        } else {
+            b.txtPinNote.visibility = View.GONE
+        }
+    }
+
+    private fun refreshHistory() {
+        val entries = EventLog.entries(this)
+        val textPrimary = ContextCompat.getColor(this, R.color.guarddroid_text_primary)
+        val textSecondary = ContextCompat.getColor(this, R.color.guarddroid_text_secondary)
+        val dividerColor = ContextCompat.getColor(this, R.color.guarddroid_divider)
+
+        b.historyListContainer.removeAllViews()
+        if (entries.isEmpty()) {
+            b.btnClearHistory.isEnabled = false
+            val empty = TextView(this).apply {
+                text = "Belum ada aktivitas. Perintah SMS dan peringatan otomatis akan tampil di sini."
+                setTextColor(textSecondary)
+                textSize = 13f
+                setPadding(dp(20), dp(16), dp(20), dp(16))
+            }
+            b.historyListContainer.addView(empty)
+            return
+        }
+
+        b.btnClearHistory.isEnabled = true
+        entries.take(10).forEachIndexed { idx, entry ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(12), dp(20), dp(12))
+            }
+            val top = TextView(this).apply {
+                text = entry.humanTitle()
+                setTextColor(textPrimary)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+            }
+            val sub = TextView(this).apply {
+                text = "${entry.formattedTime()}  •  ${entry.detail}"
+                setTextColor(textSecondary)
+                textSize = 12.5f
+                setPadding(0, dp(2), 0, 0)
+            }
+            row.addView(top)
+            row.addView(sub)
+            b.historyListContainer.addView(row)
+            if (idx < minOf(entries.size, 10) - 1) {
+                b.historyListContainer.addView(buildInsetDivider(dividerColor))
+            }
+        }
+    }
+
+    private fun buildActionRow(
+        title: String,
+        subtitle: String,
+        cta: String,
+        ctaColor: Int,
+        onClick: () -> Unit,
+    ): LinearLayout {
+        val textPrimary = ContextCompat.getColor(this, R.color.guarddroid_text_primary)
+        val textSecondary = ContextCompat.getColor(this, R.color.guarddroid_text_secondary)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(62)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            isClickable = true
+            isFocusable = true
+            setBackgroundResource(selectableBgRes())
+            setOnClickListener { onClick() }
+        }
+
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(12)
+            }
+        }
+        val titleView = TextView(this).apply {
+            text = title
+            setTextColor(textPrimary)
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+        }
+        val subView = TextView(this).apply {
+            text = subtitle
+            setTextColor(textSecondary)
+            textSize = 13f
+            setPadding(0, dp(2), 0, 0)
+        }
+        textCol.addView(titleView)
+        textCol.addView(subView)
+
+        val ctaView = TextView(this).apply {
+            text = cta
+            setTextColor(ctaColor)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        }
+
+        row.addView(textCol)
+        row.addView(ctaView)
+        return row
+    }
+
+    private fun buildInsetDivider(color: Int): View = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
+            marginStart = dp(20)
+        }
+        setBackgroundColor(color)
+    }
+
+    companion object {
+        private const val SHIZUKU_REQ = 1001
+    }
+}

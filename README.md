@@ -1,0 +1,242 @@
+# GuardDroid
+
+Aplikasi anti-pencurian dan pelacak perangkat Android berbasis SMS, tanpa server, tanpa akun, dan tanpa langganan.
+
+Saat HP hilang atau dicuri, Anda cukup mengirim SMS berisi kode rahasia dari nomor terpercaya (atau dari HP siapa saja jika memakai PIN darurat). Jika Shizuku atau root aktif, GuardDroid akan menyalakan kembali GPS, data seluler, dan Wi-Fi meskipun sebelumnya dimatikan, lalu membalas koordinat Google Maps, akurasi, alamat jalan, dan status baterai langsung lewat SMS.
+
+---
+
+## Fitur Utama
+
+- **Peta interaktif & navigasi Google Maps langsung (seperti ojek online)**:
+  - Tab **Peta** menampilkan titik lokasi perangkat beserta radius akurasi dan tombol **Ikuti Arah di Google Maps** (mendukung mode **Motor**, **Mobil**, dan **Jalan Kaki** langsung membuka navigasi turn-by-turn di aplikasi Google Maps).
+  - Tempel SMS balasan dari HP yang hilang pada kolom **Lacak HP hilang dari SMS balasan** untuk menampilkan titik HP hilang di peta, menghitung jarak serta arah kompas dari posisi Anda, dan langsung mengikuti rute navigasi Google Maps.
+  - Mendukung Google Maps Android SDK resmi (opsional dengan menambahkan `MAPS_API_KEY=...` di `local.properties`), dan tetap berjalan penuh tanpa API key lewat peta interaktif bawaan + navigasi langsung aplikasi Google Maps.
+- **Deteksi 3x salah kunci layar (Intruder Alert)**: Saat Device Admin aktif, jika seseorang salah memasukkan PIN/pola layar 3 kali berturut-turut, GuardDroid otomatis mengirim lokasi + tautan arah Google Maps secara diam-diam ke kontak darurat.
+- **Pesan layar darurat (`<kode> MSG <pesan>`)**: Menampilkan pesan layar penuh bahkan di atas layar terkunci disertai tombol panggil langsung ke pemilik.
+- **Senter SOS jarak jauh (`<kode> FLASH`)**: Mengedipkan lampu flash kamera belakang selama 20 detik untuk membantu menemukan HP di tempat gelap.
+- **Pelacakan lokasi & rute via SMS (`<kode>`)**: Mengambil koordinat GPS presisi (Fused Location + fallback `LocationManager`), lalu membalas tautan peta **dan** tautan rute arah Google Maps (`Arah: https://maps.google.com/maps?daddr=...`), akurasi meter, waktu, status baterai, status jaringan, dan alamat jalan.
+- **Live tracking berkala (`<kode> TRACK`)**: Mengirim laporan lokasi otomatis setiap 2 menit sebanyak 10 kali (total 20 menit), dapat dihentikan kapan saja dengan `<kode> TRACK STOP` atau `<kode> STOP`.
+- **Nyalakan GPS, data seluler, dan Wi-Fi dari jarak jauh**: Melalui Shizuku (tanpa root) atau `su` (root), GuardDroid dapat menyalakan kembali lokasi, data seluler, dan Wi-Fi sebelum mencari titik GPS.
+- **Alarm keras menembus mode senyap (`<kode> RING`)**: Membunyikan alarm pada volume maksimal disertai getaran selama 30 detik. Perintah `<kode> STOP` langsung mematikan suara, getaran, dan mengembalikan volume semula.
+- **Kunci layar jarak jauh & anti-uninstall (`<kode> LOCK`)**: Menggunakan Android Device Admin agar aplikasi tidak dapat dihapus langsung dari launcher dan layar dapat dikunci lewat SMS.
+- **Peringatan otomatis ganti kartu SIM**: Merekam sidik jari SIM aktif (termasuk `subscriptionId` agar penggantian ke kartu baru dari operator yang sama tetap terdeteksi) dan mengirim lokasi otomatis ke nomor terpercaya pertama saat SIM diganti.
+- **Peringatan baterai lemah**: Mengirim titik lokasi terakhir secara otomatis saat sistem memicu `BATTERY_LOW` (dibatasi maksimal 1 kali per 30 menit).
+- **Otorisasi ganda (Nomor Terpercaya + PIN Darurat)**: Nomor pada daftar terpercaya dapat mengirim perintah langsung tanpa PIN. Jika mode PIN diaktifkan, Anda dapat mengendalikan HP dari nomor pinjaman mana saja dengan menyertakan kode rahasia dan PIN dalam satu SMS.
+- **Hapus SMS pemicu otomatis (opsional)**: Dengan Shizuku/root, SMS perintah yang masuk dapat dihapus otomatis dari kotak masuk agar tidak terbaca oleh orang yang memegang HP.
+- **Perlindungan saat HP offline, Mode Pesawat, atau dimatikan**:
+  - Tidak butuh data seluler atau Wi-Fi: SMS perintah tetap masuk melalui jaringan seluler dan dibalas otomatis. Jika GPS tidak terjangkau di dalam ruangan, GuardDroid menyertakan **lokasi terakhir yang tersimpan (`LocationCache`)** serta **ID menara seluler (`MCC/MNC/TAC/CID`)**.
+  - Saat HP dimatikan (`ACTION_SHUTDOWN`): GuardDroid langsung mencatat lokasi terakhir dan berupaya mengirim SMS peringatan sebelum daya putus; jika jaringan sudah mati, laporan masuk ke antrean persisten (`PendingSmsQueue`).
+  - Saat HP menyala kembali (`BOOT_COMPLETED`) atau keluar dari Mode Pesawat (`AIRPLANE_MODE`): antrean laporan tertunda otomatis dikirim dengan titik lokasi terbaru (ditambah opsi laporan otomatis setiap HP menyala kembali).
+- **Panduan darurat & kartu kontak siap bagikan di dalam aplikasi**: Dilengkapi panduan langkah nyata saat HP hilang, tombol **Bagikan Kontak** (Share sheet ke WhatsApp/SMS keluarga), dan menu **Verifikasi** opsional untuk cek GPS, SMS uji, serta alarm.
+
+---
+
+## Kebutuhan Sistem & Peran Perangkat
+
+- Android 7.0 (API 24) atau lebih baru.
+- Kartu SIM aktif dengan pulsa/kuota SMS untuk menerima dan membalas SMS.
+
+### Apa yang Perlu Diinstal di Masing-Masing HP?
+
+| Peran Perangkat | Perlu Instal GuardDroid? | Perlu Shizuku / Root? |
+|---|---|---|
+| **HP Pelacak** (HP cadangan / keluarga) | **Opsional.** Tanpa GuardDroid pun cukup kirim SMS biasa lalu ketuk tautan `Arah:` Google Maps di SMS balasan. Instal GuardDroid hanya jika ingin memakai tab **Peta** (tempel SMS balasan untuk melihat titik, jarak, kompas, dan navigasi). | **Tidak perlu.** Tidak butuh Shizuku, tidak butuh root, dan tidak butuh Device Admin. |
+| **HP Dilindungi** (HP utama Anda) | **Wajib.** | **Opsional (sangat disarankan)** untuk menyalakan kembali GPS, data seluler, Wi-Fi, mematikan Mode Pesawat, dan menghapus SMS perintah dari kotak masuk. |
+
+### Penting untuk HP Utama yang Sudah Root (Magisk / KernelSU / APatch)
+Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
+1. Buka GuardDroid > tab **Pengaturan** > ketuk **Opsi lanjutan**.
+2. Ketuk **Uji & Otorisasi Akses Root (Magisk/KernelSU)**.
+3. Saat pop-up Superuser muncul, pilih **Izinkan Selamanya (Grant Forever)**.
+4. Pastikan sakelar **Cadangan akses root jika tersedia** tetap menyala lalu ketuk **Simpan Perubahan**.
+
+**Keunggulan Root dibanding Shizuku non-root:** setelah izin root diberikan permanen, **walaupun HP dimatikan atau di-restart oleh pencuri, begitu HP menyala kembali seluruh kontrol jarak jauh (nyalakan GPS, data, Wi-Fi, matikan Mode Pesawat, dan pelacakan) langsung aktif kembali secara otomatis** tanpa perlu menjalankan Shizuku ulang. Jika Anda juga memasang Shizuku (mode root), GuardDroid tetap aman karena otomatis mencoba Shizuku lalu langsung fallback ke `su`.
+
+---
+
+## 1. Cara Instalasi APK di HP
+
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.5.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.5.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+
+### Opsi A: Instal Langsung di HP
+1. Unduh file `GuardDroid-v1.5.apk` dari halaman Releases (atau salin ke penyimpanan HP).
+2. Buka file tersebut melalui File Manager di HP.
+3. Jika diminta, aktifkan izin **Instal aplikasi tidak dikenal (Install unknown apps)** untuk File Manager, lalu ketuk **Instal**.
+4. Jika Google Play Protect menampilkan peringatan aplikasi tidak dikenal, ketuk **Detail selengkapnya > Tetap instal**.
+
+### Opsi B: Instal Lewat USB ADB dari PC
+Instalasi lewat ADB secara otomatis menghindari blokir *Restricted Settings* pada Android 13 ke atas.
+
+```powershell
+adb install -r "dist\GuardDroid-v1.5.apk"
+```
+
+---
+
+## 2. Membuka Blokir Izin di Android 13, 14, 15, dan 16 (Wajib Dibaca)
+
+Pada Android 13 ke atas, sistem memblokir izin sensitif (**SMS** dan **Device Admin**) untuk aplikasi APK yang diinstal manual lewat File Manager. Akibatnya, saat Anda menekan tombol izin, Android menolak secara diam-diam tanpa menampilkan dialog persetujuan.
+
+Ada dua cara resmi untuk membukanya:
+
+### Cara 1: Lewat Info Aplikasi (Tanpa PC, Tanpa Shizuku)
+1. Buka GuardDroid, lalu ketuk **Kelola izin perangkat > Buka Info Aplikasi Android** di bagian bawah tab **Beranda** (atau di **Pengaturan > Opsi lanjutan**).
+2. Di halaman **Info Aplikasi GuardDroid**, ketuk ikon **titik tiga** di pojok kanan atas layar.
+3. Pilih **Izinkan pengaturan terbatas (Allow restricted settings)** dan konfirmasi dengan sidik jari/PIN layar Anda.
+4. Masuk ke menu **Izin (Permissions)** di halaman yang sama, lalu aktifkan:
+   - **SMS**: Izinkan.
+   - **Lokasi (Location)**: pilih **Izinkan sepanjang waktu (Allow all the time)** dan aktifkan **Gunakan lokasi persis (Use precise location)**.
+   - **Telepon (Phone)**: Izinkan.
+   - **Notifikasi (Notifications)**: Izinkan.
+5. Kembali ke GuardDroid. Semua status pada tab **Beranda** akan berubah menjadi **Perangkat Terlindungi**.
+
+*Catatan untuk Samsung (One UI 6+):* Jika tombol titik tiga tidak muncul atau instalasi/pairing diblokir, matikan sementara **Pengaturan > Keamanan dan privasi > Pemblokir Otomatis (Auto Blocker)**, selesaikan pengaturan izin, lalu Anda dapat menyalakannya kembali.
+
+### Cara 2: Otomatis 1 Ketuk via Shizuku
+Jika Anda sudah menjalankan Shizuku (lihat bagian 4 di bawah) dan menyetujui akses GuardDroid di Shizuku, tombol **Izinkan semua akses otomatis via Shizuku** akan muncul di **Pengaturan > Opsi lanjutan**. Ketuk tombol tersebut sekali untuk:
+- Membuka blokir `ACCESS_RESTRICTED_SETTINGS`.
+- Memberikan izin SMS, Lokasi sepanjang waktu, Telepon/SIM, dan Notifikasi.
+- Mengecualikan GuardDroid dari pembatasan hemat baterai.
+
+### Cara 3: Lewat USB ADB dari PC
+```powershell
+adb shell appops set com.guarddroid.app ACCESS_RESTRICTED_SETTINGS allow
+adb shell pm grant com.guarddroid.app android.permission.RECEIVE_SMS
+adb shell pm grant com.guarddroid.app android.permission.SEND_SMS
+adb shell pm grant com.guarddroid.app android.permission.ACCESS_FINE_LOCATION
+adb shell pm grant com.guarddroid.app android.permission.ACCESS_COARSE_LOCATION
+adb shell pm grant com.guarddroid.app android.permission.ACCESS_BACKGROUND_LOCATION
+adb shell pm grant com.guarddroid.app android.permission.READ_PHONE_STATE
+adb shell pm grant com.guarddroid.app android.permission.POST_NOTIFICATIONS
+adb shell dumpsys deviceidle whitelist +com.guarddroid.app
+```
+
+---
+
+## 3. Pengaturan Wajib di Aplikasi GuardDroid
+
+Buka GuardDroid dan lengkapi ketiga tab berikut secara berurutan:
+
+### Tab 1: Beranda
+Selesaikan daftar **Perlu diselesaikan** di bagian atas hingga status berubah menjadi **Perangkat Terlindungi**:
+1. **Aktifkan izin SMS**: Wajib aktif untuk menerima perintah dan mengirim balasan.
+2. **Izinkan lokasi sepanjang waktu**: Wajib berstatus **Izinkan sepanjang waktu** agar pelacakan tetap berjalan saat layar HP mati/terkunci.
+3. **Aktifkan deteksi kartu SIM**: Wajib aktif untuk peringatan ganti SIM dan pemilihan SIM otomatis pada HP Dual-SIM.
+4. **Bebaskan dari hemat baterai**: Ketuk lalu pilih **Izinkan** agar sistem Android tidak menghentikan layanan di latar belakang.
+5. **Anti-hapus & kunci jarak jauh**: Ketuk pada ringkasan perlindungan lalu aktifkan **Device Admin**. Untuk mencopot GuardDroid di kemudian hari, cukup ketuk baris ini lagi untuk menonaktifkan Device Admin sebelum uninstall.
+6. **Kartu SIM terlindungi**: Pastikan nama operator kartu SIM utama Anda tampil di baris ini. Jika suatu saat Anda mengganti kartu SIM sendiri, ketuk baris ini lalu pilih **Perbarui**.
+
+### Pengaturan Khusus Merek HP (Agar Tidak Dimatikan Sistem)
+- **Xiaomi / Redmi / POCO (HyperOS / MIUI)**: Buka *Info Aplikasi GuardDroid > Penghemat baterai > Tidak ada pembatasan*, dan aktifkan *Mulai otomatis di latar belakang (Autostart)*.
+- **OPPO / Realme / OnePlus (ColorOS)**: Buka *Info Aplikasi GuardDroid > Penggunaan baterai > Izinkan aktivitas latar belakang* dan *Izinkan mulai otomatis*.
+- **Vivo / iQOO (FuntouchOS)**: Buka *Info Aplikasi GuardDroid > Baterai > Penggunaan daya latar belakang tinggi* dan aktifkan *Mulai otomatis*.
+- **Samsung (One UI)**: Buka *Info Aplikasi GuardDroid > Baterai > Tidak dibatasi (Unrestricted)*.
+
+### Tab 3: Pengaturan
+1. **Kode rahasia SMS**: Masukkan kata unik minimal 4 karakter tanpa spasi (contoh: `GARUDA947`). Hindari kata umum agar tidak terpicu secara tidak sengaja oleh SMS biasa.
+2. **Kontak darurat**: Masukkan satu nomor per baris dengan kode negara (contoh: `+6281234567890`). Nomor pertama menjadi tujuan otomatis untuk peringatan ganti SIM dan baterai lemah.
+3. **Izinkan lacak dari HP lain pakai PIN**: Aktifkan jika Anda ingin bisa melacak HP dari nomor tidak dikenal dalam keadaan darurat, lalu isi **PIN darurat** (minimal 4 karakter tanpa spasi).
+4. Sesuaikan sakelar perlindungan otomatis (alarm keras, ganti SIM, baterai lemah). Untuk pengaturan Shizuku, nyalakan GPS/Data/Wi-Fi otomatis, dan hapus SMS perintah, buka bagian **Opsi lanjutan**.
+5. Ketuk **Simpan Perubahan**.
+
+### Tab 2: Perintah & Uji Mandiri (Wajib Dicoba Sebelum Dibutuhkan)
+1. Di tab **Beranda**, ketuk **Cek Lokasi** untuk memastikan koordinat dan alamat jalan muncul, lalu ketuk **Uji Alarm** untuk memastikan suara alarm dan getaran bekerja.
+2. Di tab **Perintah**, ketuk **Kirim SMS Uji** untuk memastikan HP dapat mengirim SMS ke kontak darurat pertama.
+3. Ketuk **Salin Panduan** (atau ketuk baris perintah mana saja untuk menyalin satuan), lalu simpan di catatan HP cadangan atau kirim ke anggota keluarga yang Anda percaya.
+4. Terakhir, kunci layar HP Anda, lalu kirim SMS berisi kode rahasia dari HP lain untuk memverifikasi balasan lokasi secara nyata.
+
+---
+
+## 4. Cara Menjalankan Shizuku (Tanpa Root)
+
+Shizuku memungkinkan GuardDroid menyalakan GPS, data seluler, dan Wi-Fi dari jarak jauh tanpa root.
+
+### Tanpa PC (Android 11+, Wireless Debugging)
+1. Instal aplikasi **Shizuku** dari Google Play Store atau GitHub resmi.
+2. Aktifkan **Opsi Pengembang**: buka *Pengaturan > Tentang Ponsel > ketuk Nomor Versi (Build Number) 7 kali*.
+3. Hubungkan HP ke Wi-Fi.
+4. Buka *Opsi Pengembang > aktifkan Wireless Debugging (Proses debug nirkabel)*.
+5. Buka aplikasi Shizuku > pilih **Pairing** > buka *Wireless Debugging > Pasangkan perangkat dengan kode pemasangan*, lalu masukkan kode 6 digit di notifikasi Shizuku.
+6. Kembali ke layar utama Shizuku dan ketuk **Start**.
+7. Buka GuardDroid > tab **Status** > ketuk baris **Shizuku** > pilih **Izinkan sepanjang waktu**.
+
+### Lewat Kabel USB PC
+Aktifkan **USB Debugging**, hubungkan kabel USB ke PC, lalu jalankan:
+
+```powershell
+adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh
+```
+
+Atau jalankan skrip `scripts/start_shizuku_adb.sh` di Linux/macOS/Git Bash.
+
+**Penting:** Pada HP non-root, proses Shizuku otomatis berhenti setiap kali HP di-restart. Setelah HP menyala kembali, jalankan ulang Shizuku (lewat Wireless Debugging atau USB) agar fitur menyalakan GPS/Data jarak jauh kembali aktif. Fitur dasar (lacak GPS saat GPS menyala, alarm, kunci layar, ganti SIM, baterai lemah) tetap berjalan otomatis setelah restart tanpa perlu Shizuku.
+
+---
+
+## 5. Daftar Lengkap Perintah SMS
+
+Contoh di bawah menggunakan kode rahasia `GARUDA947` dan PIN darurat `4821`. Huruf besar atau kecil tidak berpengaruh.
+
+| Perintah dari Nomor Terpercaya | Perintah dari HP Pinjaman (Mode PIN Aktif) | Fungsi |
+|---|---|---|
+| `GARUDA947` | `GARUDA947 4821` | Menyalakan GPS/Data/Wi-Fi (jika Shizuku aktif) dan membalas tautan Google Maps, akurasi, alamat, baterai, dan jaringan |
+| `GARUDA947 TRACK` | `GARUDA947 4821 TRACK` | Melacak berkala setiap 2 menit sebanyak 10 kali (20 menit) |
+| `GARUDA947 TRACK STOP` | `GARUDA947 4821 TRACK STOP` | Menghentikan pelacakan berkala |
+| `GARUDA947 RING` | `GARUDA947 4821 RING` | Membunyikan alarm keras + getar 30 detik (menembus mode senyap) |
+| `GARUDA947 FLASH` | `GARUDA947 4821 FLASH` | Mengedipkan senter kamera belakang (SOS) selama 20 detik |
+| `GARUDA947 MSG <teks>` | `GARUDA947 4821 MSG <teks>` | Menampilkan pesan darurat layar penuh di atas layar kunci + tombol panggil pemilik |
+| `GARUDA947 STOP` | `GARUDA947 4821 STOP` | Mematikan alarm, senter SOS, dan/atau menghentikan pelacakan berkala |
+| `GARUDA947 LOCK` | `GARUDA947 4821 LOCK` | Mengunci layar HP seketika (butuh Device Admin aktif) |
+| `GARUDA947 DATA ON` | `GARUDA947 4821 DATA ON` | Menyalakan data seluler (butuh Shizuku/root) |
+| `GARUDA947 DATA OFF` | `GARUDA947 4821 DATA OFF` | Mematikan data seluler (butuh Shizuku/root) |
+| `GARUDA947 WIFI ON` | `GARUDA947 4821 WIFI ON` | Menyalakan Wi-Fi (butuh Shizuku/root) |
+| `GARUDA947 WIFI OFF` | `GARUDA947 4821 WIFI OFF` | Mematikan Wi-Fi (butuh Shizuku/root) |
+| `GARUDA947 LOC ON` | `GARUDA947 4821 LOC ON` | Menyalakan GPS akurasi tinggi (butuh Shizuku/root) |
+| `GARUDA947 STATUS` | `GARUDA947 4821 STATUS` | Mengecek baterai, GPS, jaringan, Shizuku, Device Admin, izin latar belakang, dan info SIM |
+| `GARUDA947 HELP` | `GARUDA947 4821 HELP` | Membalas ringkasan daftar perintah |
+
+---
+
+## 6. Troubleshooting Masalah Umum
+
+| Gejala | Penyebab Utama | Solusi |
+|---|---|---|
+| Izin SMS/Lokasi selalu ditolak tanpa dialog muncul | Android 13+ memblokir *Restricted Settings* pada APK manual | Buka **Info Aplikasi GuardDroid > titik tiga kanan atas > Izinkan pengaturan terbatas**, atau tekan **Izinkan otomatis via Shizuku**. |
+| `Kirim SMS uji` gagal di HP Dual-SIM | Pulsa SMS habis, tidak ada sinyal, atau SIM default SMS belum dipilih | Pastikan SIM aktif memiliki pulsa SMS dan cek pesan penyebab di kotak hasil uji (tab **Uji & Log**). GuardDroid otomatis memilih SIM aktif pertama jika default SMS belum disetel. |
+| SMS perintah tidak dibalas saat layar mati lama | Penghemat baterai OEM (MIUI/ColorOS/OneUI) mematikan proses latar belakang | Aktifkan **Bebas hemat baterai** di GuardDroid dan aktifkan **Autostart / Tidak dibatasi** di pengaturan sistem HP. |
+| Koordinat GPS kurang akurat di dalam ruangan | Sinyal satelit tertutup atap | Aktifkan toggle **Nyalakan Wi-Fi otomatis** di tab Pengaturan agar Google Fused Location memakai pemindaian Wi-Fi sekitar. |
+| Perintah `DATA ON` / `LOC ON` gagal | Shizuku belum berjalan atau belum diberi izin | Jalankan Shizuku dan setujui akses GuardDroid di tab **Status**. |
+| Aplikasi tidak bisa di-uninstall saat tidak dipakai lagi | Device Admin masih aktif (memang dirancang demikian) | Buka GuardDroid > tab **Status** > ketuk **Anti-uninstall & kunci layar** > pilih **Nonaktifkan**, lalu uninstall seperti biasa. |
+
+---
+
+## 7. Arsitektur & Cara Build dari Source Code
+
+### Alur Kerja Internal
+```text
+SmsReceiver -> CommandRouter (kode) -> Authorizer (nomor terpercaya / PIN) -> LocateService (WakeLock + FGS)
+                                                                                 |-- PrivilegedShell (Shizuku / root)
+                                                                                 |-- Locator (Fused GPS + LocationManager fallback)
+                                                                                 |-- AlarmPlayer (suara + getar + stop bersih)
+                                                                                 |-- AdminReceiver (kunci layar + anti-uninstall)
+                                                                                 |-- Reporter (Dual-SIM SMS + retry back-off)
+                                                                                 +-- EventLog (riwayat lokal 20 entri)
+
+BootSimReceiver    -> deteksi ganti SIM (subscriptionId + slot + operator)
+LowBatteryReceiver -> kirim lokasi otomatis saat baterai lemah
+```
+
+### Build Manual (JDK 17/21 + Android SDK)
+```powershell
+./gradlew testDebugUnitTest assembleDebug
+```
+Hasil APK berada di `app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+## Privasi & Penggunaan yang Sah
+
+GuardDroid tidak memiliki server backend, tidak memakai SDK analitik, dan tidak mengirim data ke pihak ketiga. Seluruh konfigurasi disimpan secara lokal pada perangkat (`allowBackup="false"`), dan lokasi hanya dikirim lewat SMS ke nomor yang Anda otorisasi.
+
+Gunakan aplikasi ini hanya pada perangkat milik Anda sendiri atau perangkat anggota keluarga dengan sepengetahuan dan persetujuan mereka. Lisensi: [MIT](LICENSE).

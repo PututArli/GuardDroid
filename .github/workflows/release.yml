@@ -1,0 +1,67 @@
+name: Build and Release GuardDroid APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests and build APK
+        run: ./gradlew testDebugUnitTest assembleDebug
+
+      - name: Prepare release artifact
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then TAG="v1.5"; fi
+          mkdir -p release-out
+          cp app/build/outputs/apk/debug/app-debug.apk "release-out/GuardDroid-${TAG}.apk"
+          sha256sum "release-out/GuardDroid-${TAG}.apk" > "release-out/GuardDroid-${TAG}.apk.sha256"
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "GuardDroid ${{ github.ref_name }}"
+          generate_release_notes: true
+          body: |
+            ## GuardDroid ${{ github.ref_name }}
+
+            Aplikasi anti-pencurian dan pelacak perangkat Android berbasis SMS (tanpa server, tanpa akun).
+
+            ### Fitur Utama
+            - Pelacakan lokasi via SMS (`<kode>`) dengan tautan **Peta** dan **Arah Google Maps** (turn-by-turn).
+            - Tab **Peta & Navigasi** interaktif (mode Motor, Mobil, Jalan Kaki) + pelacakan HP hilang dari tempel SMS balasan.
+            - Pelacakan berkala (`TRACK` / `TRACK STOP`), alarm keras (`RING`), senter SOS (`FLASH`), pesan layar kunci darurat (`MSG`), dan kunci layar jarak jauh (`LOCK`).
+            - Perlindungan saat offline, Mode Pesawat, atau dimatikan (`LocationCache`, `PendingSmsQueue`, `ACTION_SHUTDOWN`, `BOOT_COMPLETED`, fallback ID menara seluler).
+            - Deteksi ganti kartu SIM (`subscriptionId`) dan deteksi 3x salah buka kunci layar (`Intruder Alert`).
+            - Integrasi **Shizuku** dan **Root (Magisk / KernelSU / APatch)** tahan-restart untuk menyalakan kembali GPS, data seluler, Wi-Fi, dan mematikan Mode Pesawat.
+
+            ### Instalasi
+            Unduh `GuardDroid-${{ github.ref_name }}.apk` di bagian Assets di bawah, lalu instal di HP Android 7.0+.
+            Panduan lengkap tersedia di [README.md](https://github.com/PututArli/GuardDroid#readme).
+          files: |
+            release-out/GuardDroid-${{ github.ref_name }}.apk
+            release-out/GuardDroid-${{ github.ref_name }}.apk.sha256

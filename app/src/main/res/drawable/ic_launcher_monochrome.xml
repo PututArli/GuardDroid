@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Android 13+ monochrome themed icon -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M54,24 L76,32.5 L76,53.5 C76,68.2 66.8,79.6 54,84.5 C41.2,79.6 32,68.2 32,53.5 L32,32.5 Z M54,38 C47.4,38 42,43.4 42,50 C42,58.8 54,71 54,71 C54,71 66,58.8 66,50 C66,43.4 60.6,38 54,38 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,45 A5,5 0 1,0 54,55 A5,5 0 1,0 54,45 Z" />
+</vector>
