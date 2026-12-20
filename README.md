@@ -123,19 +123,27 @@ Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
 
 ## 1. Cara Instalasi APK di HP
 
-File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.9.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.9.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.9.1.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.9.1.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
 
-### Opsi A: Instal Langsung di HP
-1. Unduh file `GuardDroid-v1.9.apk` dari halaman Releases (atau salin ke penyimpanan HP).
+### Opsi A: Cara Paling Mudah 1-Klik lewat PC Windows (Disarankan!)
+Cara ini otomatis memasang APK, membuka blokir izin Android 13–16, memberikan izin permanen `WRITE_SECURE_SETTINGS`, dan menyalakan Shizuku mode USB agar **tetap hidup walau Wi-Fi dimatikan**:
+1. Di HP, aktifkan **Opsi Pengembang > USB Debugging** *(khusus Xiaomi/Redmi/POCO: aktifkan juga **USB Debugging (Setelan Keamanan)**)*.
+2. Buka kunci layar HP dan colokkan ke PC pakai kabel data USB (pilih mode **Transfer File / MTP**).
+3. Klik dua kali file **`scripts/setup_guarddroid_usb.bat`** (tidak perlu *Run as Administrator*).
+4. Saat pop-up **"Izinkan proses debug USB?"** muncul di layar HP, centang **Selalu izinkan** lalu ketuk **Izinkan**.
+5. Tunggu hingga muncul tulisan **SELESAI!**, lalu cabut kabel USB.
+
+*(Jika pop-up izin USB tidak muncul dan muncul status `UNAUTHORIZED`: di HP buka Opsi Pengembang > ketuk **Cabut otorisasi proses debug USB**, matikan lalu nyalakan lagi USB Debugging, lalu cabut-colok kabel.)*
+
+### Opsi B: Instal Langsung di HP (Tanpa PC)
+1. Unduh file `GuardDroid-v1.9.1.apk` dari halaman Releases (atau salin ke penyimpanan HP).
 2. Buka file tersebut melalui File Manager di HP.
 3. Jika diminta, aktifkan izin **Instal aplikasi tidak dikenal (Install unknown apps)** untuk File Manager, lalu ketuk **Instal**.
 4. Jika Google Play Protect menampilkan peringatan aplikasi tidak dikenal, ketuk **Detail selengkapnya > Tetap instal**.
 
-### Opsi B: Instal Lewat USB ADB dari PC
-Instalasi lewat ADB secara otomatis menghindari blokir *Restricted Settings* pada Android 13 ke atas.
-
+### Opsi C: Instal Manual lewat CMD / ADB
 ```powershell
-adb install -r "dist\GuardDroid-v1.9.apk"
+adb install -r "dist\GuardDroid-v1.9.1.apk"
 ```
 
 ---
@@ -185,32 +193,30 @@ adb shell dumpsys deviceidle whitelist +com.guarddroid.app
 Buka GuardDroid dan lengkapi ketiga tab berikut secara berurutan:
 
 ### Tab 1: Beranda
-Selesaikan daftar **Perlu diselesaikan** di bagian atas hingga status berubah menjadi **Perangkat Terlindungi**:
-1. **Aktifkan izin SMS**: Wajib aktif untuk menerima perintah dan mengirim balasan.
-2. **Izinkan lokasi sepanjang waktu**: Wajib berstatus **Izinkan sepanjang waktu** agar pelacakan tetap berjalan saat layar HP mati/terkunci.
-3. **Aktifkan deteksi kartu SIM**: Wajib aktif untuk peringatan ganti SIM dan pemilihan SIM otomatis pada HP Dual-SIM.
-4. **Bebaskan dari hemat baterai**: Ketuk lalu pilih **Izinkan** agar sistem Android tidak menghentikan layanan di latar belakang.
-5. **Anti-hapus & kunci jarak jauh**: Ketuk pada ringkasan perlindungan lalu aktifkan **Device Admin**. Untuk mencopot GuardDroid di kemudian hari, cukup ketuk baris ini lagi untuk menonaktifkan Device Admin sebelum uninstall.
-6. **Kartu SIM terlindungi**: Pastikan nama operator kartu SIM utama Anda tampil di baris ini. Jika suatu saat Anda mengganti kartu SIM sendiri, ketuk baris ini lalu pilih **Perbarui**.
+Selesaikan daftar **Perlu dilengkapi** (jika muncul) hingga status berubah menjadi **Perangkat Aman**:
+1. **Izin SMS, Lokasi (Izinkan sepanjang waktu), Kartu SIM, dan Bebas Hemat Baterai**: ketuk masing-masing baris untuk mengaktifkan.
+2. **Grid Kartu Cepat 2x2**: cek sekilas **Kode SMS**, **Kontak & PIN**, **Kontrol Root**, dan ketuk **Anti-Hapus** untuk mengaktifkan Device Admin agar aplikasi tidak mudah dicopot.
+3. **Lokasi tersimpan**: GuardDroid terus merekam titik lokasi terakhir secara pasif (0% baterai tambahan) sebagai cadangan jika GPS dimatikan. Ketuk baris ini sekali untuk memastikan titik lokasi cadangan sudah terekam.
+
+### Tab 2: Peta
+- Lihat titik GPS HP ini secara langsung, atau tempel SMS balasan dari HP yang hilang pada kartu **Lacak HP Lain dari SMS**, lalu pilih mode **Motor / Mobil / Jalan** dan ketuk **Ikuti Arah di Google Maps**.
+
+### Tab 3: Perintah SMS
+- Ketuk perintah mana saja untuk menyalin ke clipboard.
+- Jika mode **PIN** aktif dan Anda ingin menguji atau melacak dari **HP teman** (nomor belum terdaftar), ketuk tombol **`HP Lain (+PIN)`** di bagian atas agar teks yang disalin sudah otomatis menyertakan PIN Anda (contoh: `GARUDA947 4821 WAKE`).
+- Cek **Aktivitas terbaru** di bagian bawah untuk melihat riwayat SMS masuk, balasan terkirim, atau percobaan yang ditolak.
+
+### Tab 4: Pengaturan
+1. **Akses SMS**: isi **Kode rahasia SMS** (min. 4 karakter tanpa spasi), **Kontak darurat** (1 nomor per baris), dan aktifkan **Izinkan lacak pakai PIN** jika ingin bisa melacak dari HP siapa saja.
+2. **Kontrol Penuh Root & Shizuku**: ketuk **Hubungkan Shizuku** (atau **Otorisasi Root** pada HP rooted), lalu ketuk **Uji Nyalakan Radio** (coba matikan dulu GPS/Wi-Fi di status bar) untuk melihat perbandingan **Sebelum -> Sesudah** secara langsung.
+3. **Perlindungan Otomatis**: pastikan **Siaga latar belakang** menyala agar SMS langsung diproses meski aplikasi ditutup.
+4. Ketuk **Simpan Pengaturan**.
 
 ### Pengaturan Khusus Merek HP (Agar Tidak Dimatikan Sistem)
-- **Xiaomi / Redmi / POCO (HyperOS / MIUI)**: Buka *Info Aplikasi GuardDroid > Penghemat baterai > Tidak ada pembatasan*, dan aktifkan *Mulai otomatis di latar belakang (Autostart)*.
-- **OPPO / Realme / OnePlus (ColorOS)**: Buka *Info Aplikasi GuardDroid > Penggunaan baterai > Izinkan aktivitas latar belakang* dan *Izinkan mulai otomatis*.
-- **Vivo / iQOO (FuntouchOS)**: Buka *Info Aplikasi GuardDroid > Baterai > Penggunaan daya latar belakang tinggi* dan aktifkan *Mulai otomatis*.
-- **Samsung (One UI)**: Buka *Info Aplikasi GuardDroid > Baterai > Tidak dibatasi (Unrestricted)*.
-
-### Tab 3: Pengaturan
-1. **Kode rahasia SMS**: Masukkan kata unik minimal 4 karakter tanpa spasi (contoh: `GARUDA947`). Hindari kata umum agar tidak terpicu secara tidak sengaja oleh SMS biasa.
-2. **Kontak darurat**: Masukkan satu nomor per baris dengan kode negara (contoh: `+6281234567890`). Nomor pertama menjadi tujuan otomatis untuk peringatan ganti SIM dan baterai lemah.
-3. **Izinkan lacak dari HP lain pakai PIN**: Aktifkan jika Anda ingin bisa melacak HP dari nomor tidak dikenal dalam keadaan darurat, lalu isi **PIN darurat** (minimal 4 karakter tanpa spasi).
-4. Sesuaikan sakelar perlindungan otomatis (alarm keras, ganti SIM, baterai lemah). Untuk pengaturan Shizuku, nyalakan GPS/Data/Wi-Fi otomatis, dan hapus SMS perintah, buka bagian **Opsi lanjutan**.
-5. Ketuk **Simpan Perubahan**.
-
-### Tab 2: Perintah & Uji Mandiri (Wajib Dicoba Sebelum Dibutuhkan)
-1. Di tab **Beranda**, ketuk **Cek Lokasi** untuk memastikan koordinat dan alamat jalan muncul, lalu ketuk **Uji Alarm** untuk memastikan suara alarm dan getaran bekerja.
-2. Di tab **Perintah**, ketuk **Kirim SMS Uji** untuk memastikan HP dapat mengirim SMS ke kontak darurat pertama.
-3. Ketuk **Salin Panduan** (atau ketuk baris perintah mana saja untuk menyalin satuan), lalu simpan di catatan HP cadangan atau kirim ke anggota keluarga yang Anda percaya.
-4. Terakhir, kunci layar HP Anda, lalu kirim SMS berisi kode rahasia dari HP lain untuk memverifikasi balasan lokasi secara nyata.
+- **Xiaomi / Redmi / POCO (HyperOS / MIUI)**: *Info Aplikasi GuardDroid > Penghemat baterai > Tidak ada pembatasan*, aktifkan *Mulai otomatis (Autostart)*, dan di *Opsi Pengembang* aktifkan *USB Debugging (Setelan Keamanan)* untuk Shizuku.
+- **OPPO / Realme / OnePlus (ColorOS)**: *Info Aplikasi GuardDroid > Penggunaan baterai > Izinkan aktivitas latar belakang* & *Izinkan mulai otomatis*.
+- **Vivo / iQOO (FuntouchOS)**: *Info Aplikasi GuardDroid > Baterai > Penggunaan daya latar belakang tinggi* & *Mulai otomatis*.
+- **Samsung (One UI)**: *Info Aplikasi GuardDroid > Baterai > Tidak dibatasi (Unrestricted)*.
 
 ---
 

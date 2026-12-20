@@ -511,35 +511,32 @@ class MainActivity : AppCompatActivity() {
     private fun showEmergencyGuideDialog() {
         val code = activeCodeOrPlaceholder()
         val pinPart = if (prefs.pinEnabled && prefs.pin.trim().length >= 4) {
-            " Jika meminjam HP orang lain, kirim: $code ${prefs.pin.trim()}."
+            "\n- Jika meminjam HP teman (nomor tak terdaftar), sisipkan PIN: $code ${prefs.pin.trim()}"
         } else {
             ""
         }
-        val msg = "GuardDroid bekerja lewat SMS biasa (tanpa akun, tanpa internet). Ada 2 peran HP:\n" +
+        val msg = "GuardDroid bekerja lewat SMS biasa (tanpa akun, tanpa internet).\n" +
+            "Ada 2 HP yang terlibat:\n" +
             "- HP ini (HP A): HP yang dijaga agar bisa dilacak.\n" +
-            "- HP lain (HP B): HP keluarga/cadangan yang Anda pegang saat HP ini hilang.\n\n" +
-            "CARA MELACAK DARI HP LAIN (HP B):\n" +
-            "1. Ambil HP keluarga / cadangan (tidak perlu Shizuku, tidak perlu root, bahkan tidak wajib instal GuardDroid).\n" +
-            "2. Buka aplikasi SMS biasa (bukan WhatsApp), lalu kirim SMS ke nomor HP ini dengan isi:\n" +
+            "- HP lain (HP B): HP keluarga/teman yang Anda pakai untuk melacak. HP B TIDAK perlu instal GuardDroid, tidak perlu Shizuku, dan tidak perlu root.\n\n" +
+            "LANGKAH MELACAK SAAT HP INI HILANG:\n" +
+            "1. Ambil HP keluarga/teman (HP B) lalu buka aplikasi SMS biasa (bukan WhatsApp).\n" +
+            "2. Kirim SMS ke nomor HP ini dengan isi:\n" +
             "   $code$pinPart\n" +
-            "3. Tunggu 10 sampai 30 detik. HP ini akan otomatis membalas SMS berisi tautan 'Peta:' dan tautan 'Arah:' Google Maps.\n" +
-            "4. Langsung ketuk tautan 'Arah:' di SMS balasan tersebut agar Google Maps memandu rute langsung ke lokasi HP ini.\n" +
-            "   (Opsional: jika GuardDroid juga dipasang di HP B, salin SMS balasan lalu tempel di tab Peta untuk melihat jarak, arah kompas, dan pilih rute Motor/Mobil/Jalan.)\n\n" +
-            "JIKA HP DIMATIKAN ATAU DI-RESTART:\n" +
-            "- Saat HP mati total, lokasi terakhir dicatat sebelum mati. Begitu HP hidup kembali atau keluar Mode Pesawat, laporan langsung terkirim otomatis.\n" +
-            "- Jika HP ini sudah Root (izin permanen di Pengaturan > Opsi lanjutan > Uji & Otorisasi Akses Root), walaupun HP di-restart, kontrol jarak jauh (nyalakan GPS, data, Wi-Fi, matikan Mode Pesawat) langsung aktif lagi secara otomatis tanpa perlu Shizuku.\n" +
-            "- Jika kartu SIM diganti atau salah sandi layar 3x, HP ini otomatis mengirim SMS lokasi ke kontak darurat tanpa perlu Anda SMS duluan.\n\n" +
-            "PERINTAH LAIN YANG BISA DIKIRIM VIA SMS:\n" +
-            "- '$code WAKE' : paksa hidupkan GPS, Data, Wi-Fi & matikan Mode Pesawat via Root/Shizuku, lalu kirim lokasi baru\n" +
-            "- '$code TRACK' : kirim lokasi tiap 2 menit (jika HP dibawa jalan)\n" +
-            "- '$code LOC ON' / 'DATA ON' / 'WIFI ON' / 'AIRPLANE OFF'\n" +
-            "- '$code RING' : bunyikan alarm keras 30 detik\n" +
-            "- '$code FLASH' : kedipkan senter SOS\n" +
-            "- '$code LOCK' : kunci layar HP sekarang\n" +
-            "- '$code MSG <pesan>' : tampilkan pesan di layar kunci + tombol panggil Anda"
+            "   (Atau kirim '$code WAKE' untuk memaksa menyalakan GPS, Data & Wi-Fi lalu mengirim lokasi baru.)\n" +
+            "3. Dalam hitungan detik, HP ini otomatis membalas SMS berisi:\n" +
+            "   - Tautan 'Peta:' & tautan 'Arah:' Google Maps\n" +
+            "   - Koordinat, alamat jalan, baterai, jaringan, SIM & menara seluler.\n" +
+            "4. Langsung ketuk tautan 'Arah:' di SMS balasan agar Google Maps memandu rute langsung ke lokasi HP ini.\n\n" +
+            "JIKA GPS MATI ATAU HP SEMPAT DIMATIKAN:\n" +
+            "- GuardDroid terus menyimpan 'Lokasi tersimpan' secara pasif (cek di Beranda). Jika GPS sedang mati, HP ini tetap langsung mengirim lokasi terakhir tersimpan lengkap dengan tautan Arah & ID Menara seluler.\n" +
+            "- Jika HP dimatikan atau Mode Pesawat, lokasi terakhir dicatat dan balasan tertunda otomatis terkirim begitu HP hidup/sinyal kembali.\n" +
+            "- Jika kartu SIM diganti atau salah sandi layar 3x, HP ini otomatis melapor ke kontak darurat pertama.\n\n" +
+            "TIPS UNTUK HP TEMAN:\n" +
+            "- Di tab Perintah, jika mode PIN aktif, pilih tab 'HP Lain (+PIN)' agar kode yang disalin sudah otomatis menyertakan PIN."
 
         AlertDialog.Builder(this)
-            .setTitle("Panduan Saat HP Hilang")
+            .setTitle("Cara Kerja & Panduan Hilang")
             .setMessage(msg)
             .setPositiveButton("Bagikan ke Kontak") { _, _ -> shareRecoveryCard() }
             .setNegativeButton("Tutup", null)
@@ -954,21 +951,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun showShizukuGuide() {
         AlertDialog.Builder(this)
-            .setTitle("Panduan Shizuku, Wi-Fi Mati & Root")
+            .setTitle("Panduan Kontrol Penuh (Shizuku & Root)")
             .setMessage(
-                "Kenapa Shizuku Wireless Debugging mati saat Wi-Fi dimatikan?\n" +
-                    "Karena Android otomatis mematikan Wireless Debugging begitu Wi-Fi putus, sehingga server Shizuku ikut berhenti.\n\n" +
-                    "3 Cara Mengatasinya:\n\n" +
-                    "1. Paling kuat & tahan restart: Root Asli (Magisk / KernelSU / APatch)\n" +
-                    "   - Tidak pakai Wireless Debugging dan tidak butuh Wi-Fi.\n" +
-                    "   - KernelSU/APatch: aktifkan GuardDroid di tab Superuser terlebih dulu.\n" +
-                    "   - Ketuk 'Otorisasi Root' di Pengaturan GuardDroid.\n\n" +
-                    "2. Tanpa Root tapi TAHAN WI-FI MATI: Jalankan Shizuku lewat Kabel USB PC sekali\n" +
-                    "   - Hubungkan USB Debugging ke PC lalu jalankan:\n" +
-                    "     adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh\n" +
-                    "   - Setelah jalan, cabut kabel. Shizuku TETAP HIDUP walau Wi-Fi dimatikan atau keluar rumah (hanya berhenti jika HP direstart).\n\n" +
-                    "3. Cadangan permanen (WRITE_SECURE_SETTINGS):\n" +
-                    "   - Begitu Shizuku terhubung sekali saja, GuardDroid otomatis mengaktifkan izin permanen WRITE_SECURE_SETTINGS yang tetap bertahan walau Wi-Fi mati & HP direstart."
+                "Kontrol penuh dipakai agar HP ini bisa menyalakan sendiri GPS, Wi-Fi, Data seluler, dan mematikan Mode Pesawat saat menerima SMS.\n\n" +
+                    "PILIHAN 1: HP Tanpa Root (Paling Mudah & Tahan Wi-Fi Mati)\n" +
+                    "1. Pasang aplikasi Shizuku lalu buka sekali.\n" +
+                    "2. Di HP, aktifkan Opsi Pengembang > USB Debugging (khusus Xiaomi/POCO: aktifkan juga 'USB Debugging Setelan Keamanan').\n" +
+                    "3. Colok HP ke PC pakai kabel USB (mode Transfer File), lalu klik 2x file 'scripts/setup_guarddroid_usb.bat' di PC.\n" +
+                    "4. Saat pop-up 'Izinkan proses debug USB?' muncul di HP, centang 'Selalu izinkan' lalu ketuk Izinkan.\n" +
+                    "5. Selesai! Cabut kabel USB. Shizuku mode USB TETAP HIDUP walau Wi-Fi dimatikan, dan izin lokasi permanen (WRITE_SECURE_SETTINGS) ikut terkunci meski HP direstart.\n" +
+                    "(Catatan: jika menyalakan Shizuku lewat Wireless Debugging tanpa PC, Shizuku akan berhenti saat Wi-Fi dimatikan, tetapi izin lokasi permanen tetap bertahan.)\n\n" +
+                    "PILIHAN 2: HP Sudah Root (Magisk / KernelSU / APatch)\n" +
+                    "- Tahan Wi-Fi mati sekaligus tahan restart penuh tanpa butuh PC.\n" +
+                    "- KernelSU/APatch: buka tab Superuser > aktifkan izin 'GuardDroid' dulu (tidak ada pop-up otomatis).\n" +
+                    "- Magisk: pastikan GuardDroid tidak masuk DenyList.\n" +
+                    "- Kembali ke GuardDroid > Pengaturan > ketuk 'Otorisasi Root' lalu 'Uji Nyalakan Radio'."
             )
             .setPositiveButton("Tutup", null)
             .show()
