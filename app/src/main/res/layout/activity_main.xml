@@ -512,7 +512,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Lihat titik lokasi dan ikuti arah langsung di Google Maps."
+                            android:text="Lihat posisi HP ini, atau tempel SMS balasan untuk melacak HP yang hilang."
                             android:textColor="@color/guarddroid_text_secondary"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -652,11 +652,21 @@
                     android:layout_height="wrap_content"
                     android:paddingHorizontal="20dp"
                     android:paddingTop="20dp"
-                    android:paddingBottom="8dp"
-                    android:text="Lacak HP hilang dari SMS balasan"
-                    android:textColor="@color/guarddroid_text_secondary"
-                    android:textSize="13sp"
+                    android:paddingBottom="4dp"
+                    android:text="Melacak HP lain yang hilang? (Dari SMS balasan)"
+                    android:textColor="@color/guarddroid_text_primary"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="20dp"
+                    android:paddingBottom="8dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Kirim SMS kode rahasia ke nomor HP yang hilang, salin SMS balasannya, lalu ketuk Tempel di bawah untuk melihat jarak dan membuka navigasi."
+                    android:textColor="@color/guarddroid_text_secondary"
+                    android:textSize="12.5sp" />
 
                 <View
                     android:layout_width="match_parent"
@@ -764,7 +774,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="Kirim SMS berikut dari kontak darurat ke HP ini jika hilang. Tidak membutuhkan internet. Ketuk baris untuk menyalin."
+                        android:text="Saat HP ini hilang, ambil HP lain (kontak darurat), buka aplikasi SMS biasa, lalu kirim teks di bawah ke nomor HP ini. HP ini otomatis membalas tautan Google Maps."
                         android:textColor="@color/guarddroid_text_secondary"
                         android:textSize="14sp" />
                 </LinearLayout>
@@ -782,7 +792,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Cara kerja saat HP offline, mati, atau direstart"
+                        android:text="Ringkasan alur melacak HP yang hilang"
                         android:textColor="@color/guarddroid_text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -792,7 +802,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:lineSpacingExtra="3dp"
-                        android:text="1. Tanpa internet: SMS tetap masuk lewat jaringan seluler dan dibalas otomatis (dengan ID menara seluler jika GPS mati).\n2. HP dimatikan / direstart: lokasi terakhir dicatat sebelum mati, lalu laporan otomatis terkirim saat HP menyala lagi. Jika HP utama sudah Root (izin permanen Magisk/KernelSU), kontrol GPS/Data jarak jauh langsung aktif lagi setelah restart tanpa perlu Shizuku.\n3. HP pelacak (HP kedua): tidak perlu Shizuku atau root; cukup kirim SMS biasa lalu ketuk tautan Arah Google Maps."
+                        android:text="1. Dari HP lain (tidak butuh Shizuku/root, bahkan tanpa instal GuardDroid), kirim SMS biasa berisi kode rahasia Anda ke nomor HP ini.\n2. Tunggu 10-30 detik: HP ini otomatis menyalakan GPS/Data (jika root/Shizuku aktif) dan membalas tautan Peta &amp; Arah Google Maps.\n3. Ketuk tautan Arah di SMS balasan untuk langsung mengikuti rute Google Maps, atau tempel SMS balasannya di tab Peta.\n4. Jika HP sempat dimatikan/direstart: pada HP yang sudah Root (izin permanen Magisk/KernelSU), semua kontrol langsung aktif lagi otomatis begitu HP hidup kembali."
                         android:textColor="@color/guarddroid_text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>

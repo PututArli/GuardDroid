@@ -489,20 +489,26 @@ class MainActivity : AppCompatActivity() {
         } else {
             ""
         }
-        val msg = "Langkah nyata saat HP ini hilang:\n\n" +
-            "1. Di HP yang dipakai melacak (HP kedua / keluarga)\n" +
-            "Tidak perlu Shizuku, tidak perlu root, bahkan tidak wajib instal GuardDroid. Cukup kirim SMS '$code' ke nomor HP ini.$pinPart " +
-            "SMS balasan langsung memuat tautan Peta dan tautan Arah Google Maps (sekali ketuk langsung navigasi). Jika GuardDroid juga dipasang di HP kedua, Anda bisa menempel SMS balasan di tab Peta untuk melihat jarak dan arah kompas.\n\n" +
-            "2. Jika HP dimatikan, direstart, atau Mode Pesawat\n" +
-            "Saat daya HP mati total, perangkat keras tidak dapat memancarkan sinyal. " +
-            "Namun GuardDroid mencatat dan berupaya mengirim lokasi terakhir tepat sebelum mati. " +
-            "Begitu HP dinyalakan kembali atau keluar Mode Pesawat, laporan tertunda dan lokasi terbaru langsung dikirim otomatis ke kontak darurat.\n\n" +
-            "3. Keunggulan HP utama yang sudah Root (Magisk / KernelSU / APatch)\n" +
-            "Jika Anda sudah mengotorisasi akses root secara permanen di Pengaturan > Opsi lanjutan > Uji & Otorisasi Akses Root (pilih Izinkan Selamanya), maka walaupun HP di-restart atau dimatikan lalu hidup kembali, GuardDroid langsung bisa mengontrol HP lagi (menyalakan GPS, data seluler, Wi-Fi, dan mematikan Mode Pesawat) secara otomatis tanpa perlu menyalakan Shizuku ulang.\n\n" +
-            "4. Pencuri mengganti SIM atau salah sandi 3x\n" +
-            "GuardDroid otomatis mendeteksi kartu SIM baru maupun 3x gagal buka kunci layar, lalu mengirim lokasi dan rute Google Maps diam-diam ke kontak darurat.\n\n" +
-            "5. HP dibawa bergerak atau ingin dikunci\n" +
-            "Kirim '$code TRACK' (lacak tiap 2 menit), '$code LOCK' (kunci layar), '$code RING' (alarm keras), '$code FLASH' (senter SOS), atau '$code MSG <pesan>' (pesan di layar kunci)."
+        val msg = "GuardDroid bekerja lewat SMS biasa (tanpa akun, tanpa internet). Ada 2 peran HP:\n" +
+            "- HP ini (HP A): HP yang dijaga agar bisa dilacak.\n" +
+            "- HP lain (HP B): HP keluarga/cadangan yang Anda pegang saat HP ini hilang.\n\n" +
+            "CARA MELACAK DARI HP LAIN (HP B):\n" +
+            "1. Ambil HP keluarga / cadangan (tidak perlu Shizuku, tidak perlu root, bahkan tidak wajib instal GuardDroid).\n" +
+            "2. Buka aplikasi SMS biasa (bukan WhatsApp), lalu kirim SMS ke nomor HP ini dengan isi:\n" +
+            "   $code$pinPart\n" +
+            "3. Tunggu 10 sampai 30 detik. HP ini akan otomatis membalas SMS berisi tautan 'Peta:' dan tautan 'Arah:' Google Maps.\n" +
+            "4. Langsung ketuk tautan 'Arah:' di SMS balasan tersebut agar Google Maps memandu rute langsung ke lokasi HP ini.\n" +
+            "   (Opsional: jika GuardDroid juga dipasang di HP B, salin SMS balasan lalu tempel di tab Peta untuk melihat jarak, arah kompas, dan pilih rute Motor/Mobil/Jalan.)\n\n" +
+            "JIKA HP DIMATIKAN ATAU DI-RESTART:\n" +
+            "- Saat HP mati total, lokasi terakhir dicatat sebelum mati. Begitu HP hidup kembali atau keluar Mode Pesawat, laporan langsung terkirim otomatis.\n" +
+            "- Jika HP ini sudah Root (izin permanen di Pengaturan > Opsi lanjutan > Uji & Otorisasi Akses Root), walaupun HP di-restart, kontrol jarak jauh (nyalakan GPS, data, Wi-Fi, matikan Mode Pesawat) langsung aktif lagi secara otomatis tanpa perlu Shizuku.\n" +
+            "- Jika kartu SIM diganti atau salah sandi layar 3x, HP ini otomatis mengirim SMS lokasi ke kontak darurat tanpa perlu Anda SMS duluan.\n\n" +
+            "PERINTAH LAIN YANG BISA DIKIRIM VIA SMS:\n" +
+            "- '$code TRACK' : kirim lokasi tiap 2 menit (jika HP dibawa jalan)\n" +
+            "- '$code RING' : bunyikan alarm keras 30 detik\n" +
+            "- '$code FLASH' : kedipkan senter SOS\n" +
+            "- '$code LOCK' : kunci layar HP sekarang\n" +
+            "- '$code MSG <pesan>' : tampilkan pesan di layar kunci + tombol panggil Anda"
 
         AlertDialog.Builder(this)
             .setTitle("Panduan Saat HP Hilang")
