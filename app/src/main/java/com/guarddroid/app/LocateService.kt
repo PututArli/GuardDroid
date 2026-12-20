@@ -26,9 +26,10 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Foreground service kicked off on SMS commands, SIM swaps, or low-battery events.
  *
- * Handles concurrent commands safely without prematurely stopping active RING or
- * TRACK jobs, uses Android 14+ safe foreground service types, and holds a bounded
- * partial WakeLock so Doze mode does not interrupt GPS acquisition or SMS retries.
+ * Uses `FOREGROUND_SERVICE_TYPE_LOCATION` ONLY when background location is actually
+ * granted (preventing Android 14-16 SecurityException crashes), falling back safely
+ * to `FOREGROUND_SERVICE_TYPE_SHORT_SERVICE`. Also exposes [executeDirect] for
+ * goAsync() and WorkManager fallback execution if an OEM blocks FGS startup.
  */
 class LocateService : Service() {
 
@@ -60,10 +61,10 @@ class LocateService : Service() {
                 // Normal cancellation (e.g., STOP received).
             } catch (e: Exception) {
                 Log.e(TAG, "handle failed", e)
-                EventLog.append(this@LocateService, "ERROR", "$command failed: ${e.message}")
+                EventLog.append(this@LocateService, "ERROR", "$command gagal: ${e.message}")
             } finally {
                 if (prefs.stealthWipeSms) {
-                    stealthWipe(sender, triggerBody, prefs)
+                    stealthWipe(this@LocateService, sender, triggerBody, prefs)
                 }
                 releaseWakeLock(wakeLock)
                 activeTasks.decrementAndGet()
@@ -85,12 +86,28 @@ class LocateService : Service() {
     private fun promoteForeground() {
         val notif = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val type = if (Locator.hasPermission(this)) {
+            val preferredType = if (Locator.hasBackgroundLocation(this)) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE
             }
-            ServiceCompat.startForeground(this, NOTIF_ID, notif, type)
+            val started = runCatching {
+                ServiceCompat.startForeground(this, NOTIF_ID, notif, preferredType)
+                true
+            }.getOrDefault(false)
+
+            if (!started) {
+                runCatching {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIF_ID,
+                        notif,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE,
+                    )
+                }.onFailure { e ->
+                    Log.e(TAG, "Both FGS types rejected: ${e.message}")
+                }
+            }
         } else {
             startForeground(NOTIF_ID, notif)
         }
@@ -119,13 +136,6 @@ class LocateService : Service() {
         runCatching { if (wl?.isHeld == true) wl.release() }
     }
 
-    private suspend fun stealthWipe(sender: String, body: String, prefs: Prefs) {
-        if (body.isBlank()) return
-        delay(1500)
-        val r = PrivilegedShell.deleteSms(this, prefs, sender, body)
-        Log.i(TAG, "Stealth wipe of trigger SMS: ${if (r is PrivilegedShell.Result.Ok) "done" else "unavailable"}")
-    }
-
     private suspend fun handle(
         command: Command,
         sender: String,
@@ -134,46 +144,6 @@ class LocateService : Service() {
         prefs: Prefs,
     ) {
         when (command) {
-            Command.HELP -> {
-                Reporter.sendSms(this, sender, Reporter.helpText())
-                EventLog.append(this, "HELP", "Sent command list")
-            }
-
-            Command.STATUS -> {
-                Reporter.sendSms(this, sender, Reporter.statusReport(this, prefs))
-                EventLog.append(this, "STATUS", "Sent device status report")
-            }
-
-            Command.DATA_ON -> {
-                val r = PrivilegedShell.enableMobileData(this, prefs)
-                Reporter.sendSms(this, sender, resultLine("Mobile data ON", r))
-                EventLog.append(this, "DATA_ON", resultSummary(r))
-            }
-
-            Command.DATA_OFF -> {
-                val r = PrivilegedShell.disableMobileData(this, prefs)
-                Reporter.sendSms(this, sender, resultLine("Mobile data OFF", r))
-                EventLog.append(this, "DATA_OFF", resultSummary(r))
-            }
-
-            Command.WIFI_ON -> {
-                val r = PrivilegedShell.enableWifi(this, prefs)
-                Reporter.sendSms(this, sender, resultLine("Wi-Fi ON", r))
-                EventLog.append(this, "WIFI_ON", resultSummary(r))
-            }
-
-            Command.WIFI_OFF -> {
-                val r = PrivilegedShell.disableWifi(this, prefs)
-                Reporter.sendSms(this, sender, resultLine("Wi-Fi OFF", r))
-                EventLog.append(this, "WIFI_OFF", resultSummary(r))
-            }
-
-            Command.LOC_ON -> {
-                val r = PrivilegedShell.enableHighAccuracyLocation(this, prefs)
-                Reporter.sendSms(this, sender, resultLine("Location ON", r))
-                EventLog.append(this, "LOC_ON", resultSummary(r))
-            }
-
             Command.RING -> {
                 if (prefs.ringEnabled) {
                     val ringJob = scope.launch { AlarmPlayer.ring(this@LocateService, 30) }
@@ -191,14 +161,6 @@ class LocateService : Service() {
                 Reporter.sendSms(this, sender, "Senter SOS berkedip 20 detik. Kirim STOP untuk mematikan.")
                 EventLog.append(this, "FLASH", "Senter SOS diaktifkan (20d)")
                 flashJob.join()
-            }
-
-            Command.MSG -> {
-                val customMsg = CommandRouter.extractMessage(triggerBody, prefs.secretCode, prefs.pin)
-                val owner = prefs.ownerNumber.ifBlank { sender }
-                LostMessageActivity.show(this, customMsg, owner)
-                Reporter.sendSms(this, sender, "Pesan darurat ditampilkan di layar HP.")
-                EventLog.append(this, "MSG", "Pesan layar darurat ditampilkan")
             }
 
             Command.STOP -> {
@@ -226,53 +188,10 @@ class LocateService : Service() {
                 EventLog.append(this, "TRACK_STOP", msg)
             }
 
-            Command.TRACK -> {
-                startTrackingLoop(sender, prefs)
-            }
+            Command.TRACK -> startTrackingLoop(sender, prefs)
 
-            Command.LOCK -> {
-                val locked = AdminReceiver.lockNow(this)
-                val msg = if (locked) {
-                    "Layar HP berhasil dikunci."
-                } else {
-                    "Gagal mengunci: aktifkan Device Admin di GuardDroid terlebih dahulu."
-                }
-                Reporter.sendSms(this, sender, msg)
-                EventLog.append(this, "LOCK", msg)
-            }
-
-            Command.LOCATE, Command.NONE -> {
-                prepareRadios(prefs)
-                val loc = Locator.current(this)
-                val report = Reporter.locationReport(this, loc, prefix)
-                val smsRes = Reporter.sendSmsDetailed(this, sender, report)
-                if (!smsRes.sent) {
-                    PendingSmsQueue.enqueue(
-                        this,
-                        replyTo = sender,
-                        command = Command.LOCATE,
-                        prefix = prefix.ifBlank { "Laporan tertunda (sinyal baru kembali):" },
-                    )
-                    EventLog.append(this, "QUEUED", "Menunggu sinyal (${smsRes.errorDetail}); akan dikirim otomatis saat online")
-                } else {
-                    val acc = loc?.let { "+/-${it.accuracy.toInt()}m" } ?: "fallback cache/cell"
-                    EventLog.append(
-                        this,
-                        if (prefix.isNotBlank()) "ALERT" else "LOCATE",
-                        "Lokasi terkirim ($acc)",
-                    )
-                }
-            }
+            else -> executeDirect(this, command, sender, prefix, triggerBody, prefs)
         }
-    }
-
-    private suspend fun prepareRadios(prefs: Prefs) {
-        if (prefs.autoEnableData || prefs.autoEnableLocation) {
-            PrivilegedShell.disableAirplaneMode(this, prefs)
-        }
-        if (prefs.autoEnableLocation) PrivilegedShell.enableHighAccuracyLocation(this, prefs)
-        if (prefs.autoEnableData) PrivilegedShell.enableMobileData(this, prefs)
-        if (prefs.autoEnableWifi) PrivilegedShell.enableWifi(this, prefs)
     }
 
     private suspend fun startTrackingLoop(sender: String, prefs: Prefs) {
@@ -293,7 +212,7 @@ class LocateService : Service() {
                 for (step in 1..count) {
                     val wl = acquireWakeLock()
                     try {
-                        prepareRadios(prefs)
+                        prepareRadios(this@LocateService, prefs)
                         val loc = Locator.current(this@LocateService)
                         val header = "Track [$step/$count]"
                         Reporter.sendSms(
@@ -308,7 +227,7 @@ class LocateService : Service() {
                         delay(intervalSec * 1000L)
                     }
                 }
-                EventLog.append(this@LocateService, "TRACK", "Completed $count updates")
+                EventLog.append(this@LocateService, "TRACK", "Selesai $count laporan")
             } catch (_: CancellationException) {
                 // Stopped by owner.
             } finally {
@@ -326,27 +245,16 @@ class LocateService : Service() {
         return wasRunning
     }
 
-    private fun resultLine(action: String, r: PrivilegedShell.Result): String = when (r) {
-        is PrivilegedShell.Result.Ok -> "$action berhasil (via ${r.via})."
-        PrivilegedShell.Result.Unavailable ->
-            "$action GAGAL: Shizuku/root belum aktif. Jalankan Shizuku agar kontrol jarak jauh bisa bekerja."
-    }
-
-    private fun resultSummary(r: PrivilegedShell.Result): String = when (r) {
-        is PrivilegedShell.Result.Ok -> "OK via ${r.via}"
-        PrivilegedShell.Result.Unavailable -> "Unavailable (no Shizuku/root)"
-    }
-
     private fun buildNotification(): Notification {
         val mgr = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             mgr.createNotificationChannel(
-                NotificationChannel(CHANNEL, "GuardDroid background service", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "Proses perintah GuardDroid", NotificationManager.IMPORTANCE_LOW)
             )
         }
         return NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("Processing protection request")
+            .setContentText("Memproses permintaan pelacakan")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
             .build()
@@ -365,29 +273,192 @@ class LocateService : Service() {
         var isTracking: Boolean = false
             private set
 
+        /**
+         * Starts [LocateService]. Returns true if Android accepted the service start,
+         * or false if background FGS startup was rejected (caller should run [executeDirect]).
+         */
         fun start(
             context: Context,
             replyTo: String,
             command: Command,
             prefix: String = "",
             triggerBody: String = "",
-        ) {
+        ): Boolean {
             val i = Intent(context, LocateService::class.java).apply {
                 putExtra(EXTRA_REPLY_TO, replyTo)
                 putExtra(EXTRA_COMMAND, command.name)
                 putExtra(EXTRA_PREFIX, prefix)
                 putExtra(EXTRA_BODY, triggerBody)
             }
-            runCatching {
+            return runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(i)
                 } else {
                     context.startService(i)
                 }
+                true
             }.onFailure { e ->
-                Log.e(TAG, "Failed to start LocateService: ${e.message}")
-                EventLog.append(context, "ERROR", "Service gagal mulai: ${e.message}")
+                Log.w(TAG, "startForegroundService rejected: ${e.message}")
+            }.getOrDefault(false)
+        }
+
+        /**
+         * Executes a command directly without needing a Foreground Service (used by
+         * goAsync() fallback when OEM blocks background FGS, and by PendingSmsWorker).
+         * Returns true if the outbound SMS reply succeeded.
+         */
+        suspend fun executeDirect(
+            context: Context,
+            command: Command,
+            sender: String,
+            prefix: String,
+            triggerBody: String,
+            prefs: Prefs,
+        ): Boolean {
+            val ok = when (command) {
+                Command.HELP -> {
+                    val sent = Reporter.sendSms(context, sender, Reporter.helpText())
+                    EventLog.append(context, "HELP", "Daftar perintah dikirim")
+                    sent
+                }
+
+                Command.STATUS -> {
+                    val sent = Reporter.sendSms(context, sender, Reporter.statusReport(context, prefs))
+                    EventLog.append(context, "STATUS", "Laporan status perangkat dikirim")
+                    sent
+                }
+
+                Command.DATA_ON -> {
+                    val r = PrivilegedShell.enableMobileData(context, prefs)
+                    val sent = Reporter.sendSms(context, sender, resultLine("Data seluler ON", r))
+                    EventLog.append(context, "DATA_ON", resultSummary(r))
+                    sent
+                }
+
+                Command.DATA_OFF -> {
+                    val r = PrivilegedShell.disableMobileData(context, prefs)
+                    val sent = Reporter.sendSms(context, sender, resultLine("Data seluler OFF", r))
+                    EventLog.append(context, "DATA_OFF", resultSummary(r))
+                    sent
+                }
+
+                Command.WIFI_ON -> {
+                    val r = PrivilegedShell.enableWifi(context, prefs)
+                    val sent = Reporter.sendSms(context, sender, resultLine("Wi-Fi ON", r))
+                    EventLog.append(context, "WIFI_ON", resultSummary(r))
+                    sent
+                }
+
+                Command.WIFI_OFF -> {
+                    val r = PrivilegedShell.disableWifi(context, prefs)
+                    val sent = Reporter.sendSms(context, sender, resultLine("Wi-Fi OFF", r))
+                    EventLog.append(context, "WIFI_OFF", resultSummary(r))
+                    sent
+                }
+
+                Command.LOC_ON -> {
+                    val r = PrivilegedShell.enableHighAccuracyLocation(context, prefs)
+                    val sent = Reporter.sendSms(context, sender, resultLine("GPS ON", r))
+                    EventLog.append(context, "LOC_ON", resultSummary(r))
+                    sent
+                }
+
+                Command.LOCK -> {
+                    val locked = AdminReceiver.lockNow(context)
+                    val msg = if (locked) {
+                        "Layar HP berhasil dikunci."
+                    } else {
+                        "Gagal mengunci: aktifkan Device Admin di GuardDroid terlebih dahulu."
+                    }
+                    val sent = Reporter.sendSms(context, sender, msg)
+                    EventLog.append(context, "LOCK", msg)
+                    sent
+                }
+
+                Command.MSG -> {
+                    val customMsg = CommandRouter.extractMessage(triggerBody, prefs.secretCode, prefs.pin)
+                    val owner = prefs.ownerNumber.ifBlank { sender }
+                    LostMessageActivity.show(context, customMsg, owner)
+                    val sent = Reporter.sendSms(context, sender, "Pesan darurat ditampilkan di layar HP.")
+                    EventLog.append(context, "MSG", "Pesan layar darurat ditampilkan")
+                    sent
+                }
+
+                Command.RING -> {
+                    if (prefs.ringEnabled) {
+                        val sent = Reporter.sendSms(context, sender, "Alarm berbunyi 30 detik. Kirim STOP untuk mematikan.")
+                        EventLog.append(context, "RING", "Alarm dibunyikan (30d)")
+                        AlarmPlayer.ring(context, 30)
+                        sent
+                    } else {
+                        Reporter.sendSms(context, sender, "Fitur alarm (RING) sedang dimatikan di pengaturan GuardDroid.")
+                    }
+                }
+
+                Command.FLASH -> {
+                    val sent = Reporter.sendSms(context, sender, "Senter SOS berkedip 20 detik. Kirim STOP untuk mematikan.")
+                    EventLog.append(context, "FLASH", "Senter SOS diaktifkan (20d)")
+                    FlashlightController.blinkSos(context, 20)
+                    sent
+                }
+
+                Command.STOP, Command.TRACK_STOP -> {
+                    AlarmPlayer.stop()
+                    FlashlightController.stop()
+                    Reporter.sendSms(context, sender, "Alarm dan senter dihentikan.")
+                }
+
+                Command.LOCATE, Command.TRACK, Command.NONE -> {
+                    prepareRadios(context, prefs)
+                    val loc = Locator.current(context)
+                    val report = Reporter.locationReport(context, loc, prefix)
+                    val smsRes = Reporter.sendSmsDetailed(context, sender, report)
+                    if (!smsRes.sent) {
+                        PendingSmsQueue.enqueue(
+                            context,
+                            replyTo = sender,
+                            command = Command.LOCATE,
+                            prefix = prefix.ifBlank { "Laporan tertunda (sinyal baru kembali):" },
+                        )
+                        EventLog.append(context, "QUEUED", "Menunggu sinyal (${smsRes.errorDetail}); dikirim otomatis saat online")
+                    } else {
+                        val acc = loc?.let { "+/-${it.accuracy.toInt()}m" } ?: "fallback cache/cell"
+                        EventLog.append(
+                            context,
+                            if (prefix.isNotBlank()) "ALERT" else "LOCATE",
+                            "Lokasi terkirim ($acc)",
+                        )
+                    }
+                    smsRes.sent
+                }
             }
+
+            if (prefs.stealthWipeSms && triggerBody.isNotBlank()) {
+                stealthWipe(context, sender, triggerBody, prefs)
+            }
+            return ok
+        }
+
+        private suspend fun prepareRadios(context: Context, prefs: Prefs) {
+            PrivilegedShell.prepareRadiosBatch(context, prefs)
+        }
+
+        private suspend fun stealthWipe(context: Context, sender: String, body: String, prefs: Prefs) {
+            if (body.isBlank()) return
+            delay(1500)
+            val r = PrivilegedShell.deleteSms(context, prefs, sender, body)
+            Log.i(TAG, "Stealth wipe of trigger SMS: ${if (r is PrivilegedShell.Result.Ok) "done" else "unavailable"}")
+        }
+
+        private fun resultLine(action: String, r: PrivilegedShell.Result): String = when (r) {
+            is PrivilegedShell.Result.Ok -> "$action berhasil (via ${r.via})."
+            PrivilegedShell.Result.Unavailable ->
+                "$action GAGAL: Shizuku/root belum aktif. Otorisasi root atau jalankan Shizuku di GuardDroid."
+        }
+
+        private fun resultSummary(r: PrivilegedShell.Result): String = when (r) {
+            is PrivilegedShell.Result.Ok -> "Berhasil via ${r.via}"
+            PrivilegedShell.Result.Unavailable -> "Tidak tersedia (butuh Shizuku/root)"
         }
     }
 }

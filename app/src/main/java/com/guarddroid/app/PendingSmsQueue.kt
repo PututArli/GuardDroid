@@ -24,7 +24,13 @@ object PendingSmsQueue {
     )
 
     @Synchronized
-    fun enqueue(context: Context, replyTo: String, command: Command, prefix: String = "") {
+    fun enqueue(
+        context: Context,
+        replyTo: String,
+        command: Command,
+        prefix: String = "",
+        scheduleWorker: Boolean = true,
+    ) {
         if (replyTo.isBlank()) return
         val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
@@ -39,6 +45,9 @@ object PendingSmsQueue {
             createdAt = now,
         )
         saveInternal(sp, updated)
+        if (scheduleWorker) {
+            PendingSmsWorker.schedule(context)
+        }
     }
 
     @Synchronized

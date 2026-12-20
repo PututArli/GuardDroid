@@ -17,8 +17,9 @@ class BootSimReceiver : BroadcastReceiver() {
         val prefs = Prefs(context)
         val isBoot = intent.action == Intent.ACTION_BOOT_COMPLETED
 
-        // 1. Replay any alerts queued while offline or during shutdown.
+        // 1. Restart persistent background guard and replay queued offline alerts on boot.
         if (isBoot) {
+            WatchdogService.sync(context)
             ConnectivityRecoveryReceiver.drainPendingAlerts(
                 context,
                 "HP baru dinyalakan kembali. Laporan tertunda:",

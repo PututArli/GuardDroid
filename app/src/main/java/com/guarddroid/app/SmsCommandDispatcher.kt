@@ -1,0 +1,129 @@
+package com.guarddroid.app
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.PowerManager
+import android.provider.Telephony
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Unified, deduplicated SMS command dispatcher invoked by BOTH the manifest
+ * [SmsReceiver] and [WatchdogService]'s dynamic SMS receiver.
+ *
+ * If Android 12-16 or an OEM battery saver blocks background Foreground Service
+ * startup, automatically falls back to direct WakeLock + goAsync() execution so
+ * incoming SMS commands still run and reply immediately without opening the UI.
+ */
+object SmsCommandDispatcher {
+
+    private const val TAG = "SmsDispatcher"
+    private const val DEDUP_WINDOW_MS = 6_000L
+
+    private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile private var lastKey: String = ""
+    @Volatile private var lastKeyAt: Long = 0L
+
+    fun handleSmsIntent(
+        context: Context,
+        intent: Intent,
+        pendingResult: BroadcastReceiver.PendingResult? = null,
+    ) {
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
+            pendingResult?.finish()
+            return
+        }
+
+        val appCtx = context.applicationContext
+        val prefs = Prefs(appCtx)
+        val code = prefs.secretCode.trim()
+        if (code.length < CommandRouter.MIN_CODE_LEN) {
+            pendingResult?.finish()
+            return
+        }
+
+        val bySender = HashMap<String, StringBuilder>()
+        val messages = runCatching { Telephony.Sms.Intents.getMessagesFromIntent(intent) }
+            .getOrNull()
+            .orEmpty()
+        for (sms in messages) {
+            val from = sms.originatingAddress ?: continue
+            bySender.getOrPut(from) { StringBuilder() }.append(sms.messageBody)
+        }
+
+        for ((sender, bodyBuf) in bySender) {
+            val text = bodyBuf.toString()
+            val command = CommandRouter.parse(text, code)
+            if (command == Command.NONE) continue
+
+            if (isDuplicate(sender, text)) {
+                Log.d(TAG, "Duplicate SMS broadcast ignored for $command")
+                pendingResult?.finish()
+                return
+            }
+
+            if (!Authorizer.isAuthorized(prefs, sender, text)) {
+                Log.w(TAG, "Unauthorized sender for $command; ignoring")
+                EventLog.append(appCtx, "DENIED", "Percobaan perintah $command dari nomor tak dikenal ditolak")
+                pendingResult?.finish()
+                return
+            }
+
+            Log.i(TAG, "Command $command authorized; dispatching")
+
+            val startedFgs = LocateService.start(
+                appCtx,
+                replyTo = sender,
+                command = command,
+                triggerBody = text,
+            )
+
+            if (startedFgs) {
+                pendingResult?.finish()
+            } else {
+                // FGS blocked by OEM/Android background restriction: execute directly!
+                Log.w(TAG, "FGS blocked in background; executing $command directly via fallback coroutine")
+                fallbackScope.launch {
+                    val wl = acquireFallbackWakeLock(appCtx)
+                    try {
+                        LocateService.executeDirect(appCtx, command, sender, "", text, prefs)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Direct fallback failed for $command", e)
+                        EventLog.append(appCtx, "ERROR", "Fallback $command gagal: ${e.message}")
+                    } finally {
+                        runCatching { if (wl?.isHeld == true) wl.release() }
+                        runCatching { pendingResult?.finish() }
+                    }
+                }
+            }
+            return
+        }
+
+        pendingResult?.finish()
+    }
+
+    @Synchronized
+    private fun isDuplicate(sender: String, body: String): Boolean {
+        val now = System.currentTimeMillis()
+        val key = "${sender.filter(Char::isDigit).takeLast(9)}|$body"
+        if (key == lastKey && now - lastKeyAt < DEDUP_WINDOW_MS) {
+            return true
+        }
+        lastKey = key
+        lastKeyAt = now
+        return false
+    }
+
+    private fun acquireFallbackWakeLock(context: Context): PowerManager.WakeLock? = runCatching {
+        val pm = context.getSystemService(PowerManager::class.java)
+        pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "${context.packageName}:SmsFallbackWL")?.apply {
+            setReferenceCounted(false)
+            acquire(90_000L)
+        }
+    }.getOrNull()
+}

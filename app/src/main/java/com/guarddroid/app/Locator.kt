@@ -26,16 +26,27 @@ object Locator {
     private const val TARGET_ACCURACY_M = 20f
 
     /** How long we keep refining before reporting the best fix gathered so far. */
-    private const val MAX_WAIT_MS = 25_000L
+    private const val MAX_WAIT_MS = 14_000L
 
-    private const val ONESHOT_TIMEOUT_MS = 10_000L
-    private const val LAST_KNOWN_TIMEOUT_MS = 5_000L
+    private const val ONESHOT_TIMEOUT_MS = 6_000L
+    private const val LAST_KNOWN_TIMEOUT_MS = 3_000L
 
     fun hasPermission(context: Context): Boolean =
         ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED ||
         ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
+
+    /** True only when background location is granted (required for Android 14+ location FGS). */
+    fun hasBackgroundLocation(context: Context): Boolean {
+        if (!hasPermission(context)) return false
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
 
     fun isLocationEnabled(context: Context): Boolean {
         val lm = context.getSystemService(LocationManager::class.java) ?: return false

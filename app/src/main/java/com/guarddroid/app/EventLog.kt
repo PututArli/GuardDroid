@@ -42,6 +42,7 @@ object EventLog {
             "LOW_BAT" -> "Baterai lemah"
             "SHUTDOWN" -> "Perangkat dimatikan"
             "BOOT" -> "Perangkat dinyalakan kembali"
+            "AIRPLANE" -> "Perlindungan Mode Pesawat"
             "QUEUED" -> "Menunggu sinyal seluler"
             "DENIED" -> "Percobaan perintah ditolak"
             "CONFIG" -> "Pengaturan diperbarui"

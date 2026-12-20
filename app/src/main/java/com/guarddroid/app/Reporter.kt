@@ -52,6 +52,7 @@ object Reporter {
     data class SmsResult(
         val sent: Boolean,
         val errorDetail: String = "",
+        val errorCode: Int = 0,
     )
 
     suspend fun sendSms(context: Context, to: String, text: String): Boolean =
@@ -88,6 +89,7 @@ object Reporter {
         val parts = sm.divideMessage(text)
 
         var lastError = "Gagal mengirim SMS"
+        var lastCode = 0
         val maxAttempts = RETRY_BACKOFF_MS.size + 1
         for (attempt in 0 until maxAttempts) {
             val attemptRes = sendOnce(context, sm, to, parts)
@@ -96,13 +98,19 @@ object Reporter {
                 return attemptRes
             }
             lastError = attemptRes.errorDetail
+            lastCode = attemptRes.errorCode
+            // Fail fast on persistent Airplane Mode / Radio Off so PendingSmsQueue + WorkManager takes over
+            if (lastCode == SmsManager.RESULT_ERROR_RADIO_OFF && attempt >= 1) {
+                Log.w(TAG, "Radio still off on retry; deferring immediately to PendingSmsQueue")
+                break
+            }
             if (attempt < RETRY_BACKOFF_MS.size) {
                 Log.w(TAG, "SMS send failed ($lastError); retry in ${RETRY_BACKOFF_MS[attempt]}ms")
                 delay(RETRY_BACKOFF_MS[attempt])
             }
         }
-        Log.w(TAG, "SMS send gave up after $maxAttempts attempts: $lastError")
-        return SmsResult(false, lastError)
+        Log.w(TAG, "SMS send gave up after retries: $lastError")
+        return SmsResult(false, lastError, lastCode)
     }
 
     /**
@@ -174,7 +182,7 @@ object Reporter {
                             if (err == null) {
                                 cont.resume(SmsResult(true))
                             } else {
-                                cont.resume(SmsResult(false, decodeSmsError(err)))
+                                cont.resume(SmsResult(false, decodeSmsError(err), err))
                             }
                         }
                     }

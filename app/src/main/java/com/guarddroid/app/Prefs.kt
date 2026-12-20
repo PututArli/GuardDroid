@@ -119,6 +119,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("root_verified", false)
         set(v) = sp.edit().putBoolean("root_verified", v).apply()
 
+    /** Keep WatchdogService running in background so SMS, SIM-swap & Airplane-Mode work with app closed. */
+    var backgroundGuardEnabled: Boolean
+        get() = sp.getBoolean("background_guard_enabled", true)
+        set(v) = sp.edit().putBoolean("background_guard_enabled", v).apply()
+
+    /** Automatically flip Airplane Mode back OFF via Root/Shizuku when someone enables it. */
+    var antiAirplaneMode: Boolean
+        get() = sp.getBoolean("anti_airplane_mode", false)
+        set(v) = sp.edit().putBoolean("anti_airplane_mode", v).apply()
+
     /** Periodic tracking interval in seconds (default 120s = 2 minutes). */
     var trackIntervalSec: Int
         get() = sp.getInt("track_interval_sec", 120).coerceIn(30, 900)

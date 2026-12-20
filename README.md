@@ -110,21 +110,22 @@ Jika Anda juga menginstal GuardDroid di HP cadangan/keluarga (tanpa perlu settin
 
 ### Penting untuk HP Utama yang Sudah Root (Magisk / KernelSU / APatch)
 Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
-1. Buka GuardDroid > tab **Pengaturan** > ketuk **Opsi lanjutan**.
-2. Ketuk **Uji & Otorisasi Akses Root (Magisk/KernelSU)**.
-3. Saat pop-up Superuser muncul, pilih **Izinkan Selamanya (Grant Forever)**.
-4. Pastikan sakelar **Cadangan akses root jika tersedia** tetap menyala lalu ketuk **Simpan Perubahan**.
+1. **Khusus KernelSU / APatch (Wajib!):** KernelSU dan APatch **tidak memunculkan pop-up izin otomatis** saat aplikasi meminta root. Buka dulu aplikasi **KernelSU / APatch > tab Superuser > cari GuardDroid > aktifkan izin root** sebelum menguji di GuardDroid.
+2. **Khusus Magisk:** Pastikan GuardDroid tidak masuk ke dalam *DenyList* Magisk.
+3. Buka GuardDroid > tab **Pengaturan** > ketuk **Opsi lanjutan** > ketuk **Uji & Otorisasi Akses Root**.
+4. Jika muncul pop-up Magisk, pilih **Izinkan Selamanya (Grant Forever)**. GuardDroid akan menampilkan dialog konfirmasi `uid=0` beserta jalur biner `su` yang dipakai.
+5. Pastikan sakelar **Mode siaga latar belakang** (wajib agar SMS langsung diproses meski aplikasi ditutup), **Cadangan akses root**, dan (opsional) **Tolak Mode Pesawat otomatis** menyala, lalu ketuk **Simpan Perubahan**.
 
-**Keunggulan Root dibanding Shizuku non-root:** setelah izin root diberikan permanen, **walaupun HP dimatikan atau di-restart oleh pencuri, begitu HP menyala kembali seluruh kontrol jarak jauh (nyalakan GPS, data, Wi-Fi, matikan Mode Pesawat, dan pelacakan) langsung aktif kembali secara otomatis** tanpa perlu menjalankan Shizuku ulang. Jika Anda juga memasang Shizuku (mode root), GuardDroid tetap aman karena otomatis mencoba Shizuku lalu langsung fallback ke `su`.
+**Keunggulan Root dibanding Shizuku non-root:** setelah izin root diberikan permanen, **walaupun HP dimatikan atau di-restart oleh pencuri, begitu HP menyala kembali seluruh kontrol jarak jauh (nyalakan GPS, data, Wi-Fi, tolak Mode Pesawat, dan pelacakan) langsung aktif kembali secara otomatis** tanpa perlu menjalankan Shizuku ulang. Jika Anda juga memasang Shizuku (mode root), GuardDroid tetap aman karena otomatis mencoba Shizuku lalu langsung fallback ke `su`.
 
 ---
 
 ## 1. Cara Instalasi APK di HP
 
-File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.5.1.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.5.1.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.6.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.6.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
 
 ### Opsi A: Instal Langsung di HP
-1. Unduh file `GuardDroid-v1.5.1.apk` dari halaman Releases (atau salin ke penyimpanan HP).
+1. Unduh file `GuardDroid-v1.6.apk` dari halaman Releases (atau salin ke penyimpanan HP).
 2. Buka file tersebut melalui File Manager di HP.
 3. Jika diminta, aktifkan izin **Instal aplikasi tidak dikenal (Install unknown apps)** untuk File Manager, lalu ketuk **Instal**.
 4. Jika Google Play Protect menampilkan peringatan aplikasi tidak dikenal, ketuk **Detail selengkapnya > Tetap instal**.
@@ -133,7 +134,7 @@ File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases Guar
 Instalasi lewat ADB secara otomatis menghindari blokir *Restricted Settings* pada Android 13 ke atas.
 
 ```powershell
-adb install -r "dist\GuardDroid-v1.5.1.apk"
+adb install -r "dist\GuardDroid-v1.6.apk"
 ```
 
 ---

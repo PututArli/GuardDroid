@@ -12,9 +12,10 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Foreground service (location + Android 14 shortService fallback) -->
+    <!-- Foreground service (location + specialUse persistent guard + shortService fallback) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Network & SIM state reporting / SIM-swap detection / interactive Map tiles -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -79,6 +80,17 @@
             android:name=".LocateService"
             android:exported="false"
             android:foregroundServiceType="location|shortService" />
+
+        <!-- Persistent background guard service: keeps SMS, SIM-swap & Airplane-Mode
+             listeners alive even when the UI is closed or screen is locked -->
+        <service
+            android:name=".WatchdogService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="anti_theft_background_sms_sim_and_airplane_protection" />
+        </service>
 
         <!-- Boot + SIM-swap anti-theft watcher -->
         <receiver

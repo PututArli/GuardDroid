@@ -1087,6 +1087,22 @@
                     android:paddingVertical="6dp">
 
                     <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switchBgGuard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="Mode siaga latar belakang (respons SMS saat app ditutup)"
+                        android:textColor="@color/guarddroid_text_primary" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switchAntiAirplane"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="Tolak Mode Pesawat otomatis (butuh Root/Shizuku)"
+                        android:textColor="@color/guarddroid_text_primary" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/switchRing"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

@@ -157,6 +157,9 @@ class MainActivity : AppCompatActivity() {
         // Cache current last-known location quietly on launch so offline fallback always has a point.
         Locator.fastLastKnown(this)?.let { LocationCache.save(this, it) }
 
+        // Keep persistent background guard synced so SMS/SIM/Airplane-Mode work even when app is closed.
+        WatchdogService.sync(this)
+
         // Tab 1: Home
         b.btnEmergencyGuide.setOnClickListener { showEmergencyGuideDialog() }
         b.btnShareCard.setOnClickListener { shareRecoveryCard() }
@@ -784,20 +787,31 @@ class MainActivity : AppCompatActivity() {
         b.btnTestRoot.text = "Memeriksa akses root..."
         lifecycleScope.launch {
             try {
-                val ok = PrivilegedShell.testRootAccess(prefs)
-                if (ok) {
-                    EventLog.append(this@MainActivity, "SHIZUKU", "Akses root (su) terotorisasi permanen")
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Akses root aktif! Pastikan izin di Magisk/KernelSU diatur ke Selamanya.",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                val diag = PrivilegedShell.testRootAccessDetailed(prefs)
+                if (diag.granted) {
+                    EventLog.append(this@MainActivity, "SHIZUKU", "Akses root aktif (${diag.suBinary})")
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Akses Root Aktif")
+                        .setMessage(
+                            "GuardDroid berhasil memperoleh akses root (uid=0) melalui ${diag.suBinary}.\n\n" +
+                                "Output: ${diag.detail}\n\n" +
+                                "Pastikan di aplikasi Magisk / KernelSU / APatch izin untuk GuardDroid diatur ke 'Izinkan Selamanya' agar tetap aktif otomatis setelah HP di-restart."
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
                 } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Akses root tidak tersedia atau ditolak.",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Akses Root Belum Aktif")
+                        .setMessage(
+                            "Gagal mendapatkan akses root melalui ${diag.suBinary}.\n" +
+                                "Detail: ${diag.detail}\n\n" +
+                                "Cara memperbaiki sesuai jenis root Anda:\n" +
+                                "1. KernelSU / APatch: tidak memunculkan pop-up otomatis! Buka aplikasi KernelSU/APatch > tab Superuser > cari 'GuardDroid' > aktifkan izin root, lalu coba tombol ini lagi.\n" +
+                                "2. Magisk: buka Magisk > tab Superuser > pastikan GuardDroid diizinkan dan tidak masuk DenyList.\n" +
+                                "3. Non-root: gunakan Shizuku di tombol sebelah atas."
+                        )
+                        .setPositiveButton("Tutup", null)
+                        .show()
                 }
             } finally {
                 b.btnTestRoot.isEnabled = true
@@ -996,6 +1010,8 @@ class MainActivity : AppCompatActivity() {
         b.switchAutoLoc.isChecked = prefs.autoEnableLocation
         b.switchAutoWifi.isChecked = prefs.autoEnableWifi
         b.switchStealthWipe.isChecked = prefs.stealthWipeSms
+        b.switchBgGuard.isChecked = prefs.backgroundGuardEnabled
+        b.switchAntiAirplane.isChecked = prefs.antiAirplaneMode
         b.switchRing.isChecked = prefs.ringEnabled
         b.switchSim.isChecked = prefs.simChangeAlert
         b.switchShutdown.isChecked = prefs.shutdownAlert
@@ -1044,6 +1060,8 @@ class MainActivity : AppCompatActivity() {
         prefs.autoEnableLocation = b.switchAutoLoc.isChecked
         prefs.autoEnableWifi = b.switchAutoWifi.isChecked
         prefs.stealthWipeSms = b.switchStealthWipe.isChecked
+        prefs.backgroundGuardEnabled = b.switchBgGuard.isChecked
+        prefs.antiAirplaneMode = b.switchAntiAirplane.isChecked
         prefs.ringEnabled = b.switchRing.isChecked
         prefs.simChangeAlert = b.switchSim.isChecked
         prefs.shutdownAlert = b.switchShutdown.isChecked
@@ -1052,6 +1070,7 @@ class MainActivity : AppCompatActivity() {
         prefs.lowBatteryAlert = b.switchBattery.isChecked
 
         SimMonitor.ensureBaseline(this, prefs)
+        WatchdogService.sync(this)
         EventLog.append(this, "CONFIG", "Kode & preferensi disimpan")
 
         val needsContact = (prefs.simChangeAlert || prefs.lowBatteryAlert || prefs.shutdownAlert || prefs.bootLocationAlert) && trusted.isBlank()
@@ -1202,11 +1221,12 @@ class MainActivity : AppCompatActivity() {
         b.valSummarySim.text = sim.readable
 
         val pendingCount = PendingSmsQueue.count(this)
+        val guardState = if (WatchdogService.isRunning) "Siaga aktif" else "Siaga belum berjalan"
         b.valSummaryOffline.text = when {
-            pendingCount > 0 -> "$pendingCount laporan menunggu sinyal; akan terkirim otomatis"
-            prefs.shutdownAlert && prefs.bootLocationAlert -> "Catat sebelum mati & kirim lokasi tiap menyala kembali"
-            prefs.shutdownAlert -> "Catat lokasi terakhir sebelum mati & antrean otomatis saat offline"
-            else -> "Antrean SMS otomatis saat keluar Mode Pesawat / sinyal kembali"
+            pendingCount > 0 -> "$guardState • $pendingCount laporan menunggu sinyal"
+            prefs.antiAirplaneMode -> "$guardState • Tolak Mode Pesawat & simpan lokasi sebelum mati"
+            prefs.shutdownAlert -> "$guardState • Simpan lokasi sebelum mati & antrean otomatis saat offline"
+            else -> "$guardState • Antrean otomatis saat keluar Mode Pesawat"
         }
 
         val totalChecks = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 5 else 4
