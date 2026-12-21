@@ -11,13 +11,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.provider.Telephony
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -45,7 +48,15 @@ class WatchdogService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var dynamicReceiverRegistered = false
     private var passiveLocationRegistered = false
+    private var airplaneObserverRegistered = false
     @Volatile private var lastAntiAirplaneAt = 0L
+
+    private val airplaneContentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            val airplaneOn = PrivilegedShell.isAirplaneModeOn(this@WatchdogService)
+            handleAirplaneModeToggle(airplaneOn)
+        }
+    }
 
     private val passiveLocationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -65,7 +76,10 @@ class WatchdogService : Service() {
                 }
 
                 Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
-                    val airplaneOn = intent.getBooleanExtra("state", false)
+                    val airplaneOn = intent.getBooleanExtra(
+                        "state",
+                        PrivilegedShell.isAirplaneModeOn(context),
+                    )
                     handleAirplaneModeToggle(airplaneOn)
                 }
 
@@ -83,6 +97,7 @@ class WatchdogService : Service() {
         isRunning = true
         promoteForeground()
         registerDynamicReceivers()
+        registerAirplaneObserver()
         registerPassiveLocationCache()
         scope.launch {
             Locator.lastKnownAny(this@WatchdogService)?.let {
@@ -113,6 +128,10 @@ class WatchdogService : Service() {
         if (dynamicReceiverRegistered) {
             runCatching { unregisterReceiver(dynamicReceiver) }
             dynamicReceiverRegistered = false
+        }
+        if (airplaneObserverRegistered) {
+            runCatching { contentResolver.unregisterContentObserver(airplaneContentObserver) }
+            airplaneObserverRegistered = false
         }
         if (passiveLocationRegistered) {
             runCatching {
@@ -178,31 +197,46 @@ class WatchdogService : Service() {
         dynamicReceiverRegistered = true
     }
 
+    private fun registerAirplaneObserver() {
+        if (airplaneObserverRegistered) return
+        runCatching {
+            val uri = Settings.Global.getUriFor(Settings.Global.AIRPLANE_MODE_ON)
+            contentResolver.registerContentObserver(uri, false, airplaneContentObserver)
+            airplaneObserverRegistered = true
+        }
+    }
+
     private fun handleAirplaneModeToggle(airplaneOn: Boolean) {
         val prefs = Prefs(this)
         if (airplaneOn) {
             if (!prefs.antiAirplaneMode) return
             val now = System.currentTimeMillis()
-            if (now - lastAntiAirplaneAt < 15_000L) return
+            if (now - lastAntiAirplaneAt < 2_500L) return
             lastAntiAirplaneAt = now
 
+            // Execute IMMEDIATELY (0ms delay!) to beat Wi-Fi/Wireless-Debugging teardown
             scope.launch {
-                delay(1_200L)
-                val res = PrivilegedShell.disableAirplaneMode(this@WatchdogService, prefs)
-                if (res is PrivilegedShell.Result.Ok) {
-                    Log.w(TAG, "Anti-Airplane Mode reversed airplane mode via ${res.via}")
+                var res = PrivilegedShell.disableAirplaneMode(this@WatchdogService, prefs)
+                delay(500L)
+                // Verify real OS state; if still ON, retry once immediately
+                if (PrivilegedShell.isAirplaneModeOn(this@WatchdogService)) {
+                    res = PrivilegedShell.disableAirplaneMode(this@WatchdogService, prefs)
+                    delay(500L)
+                }
+
+                val stillOn = PrivilegedShell.isAirplaneModeOn(this@WatchdogService)
+                if (!stillOn) {
+                    val via = (res as? PrivilegedShell.Result.Ok)?.via ?: "sistem"
+                    Log.w(TAG, "Anti-Airplane Mode reversed airplane mode via $via")
                     EventLog.append(
                         this@WatchdogService,
                         "AIRPLANE",
-                        "Mode Pesawat otomatis dimatikan kembali (${res.via})",
+                        "Mode Pesawat otomatis dimatikan kembali ($via)",
                     )
                     // Wait for cellular radio to re-register before sending alert SMS
-                    delay(6_000L)
-                    if (prefs.autoEnableLocation) {
-                        PrivilegedShell.enableHighAccuracyLocation(this@WatchdogService, prefs)
-                    }
-                    if (prefs.autoEnableData) {
-                        PrivilegedShell.enableMobileData(this@WatchdogService, prefs)
+                    delay(5_000L)
+                    if (prefs.autoEnableLocation || prefs.autoEnableData || prefs.autoEnableWifi) {
+                        PrivilegedShell.prepareRadiosBatch(this@WatchdogService, prefs)
                     }
                     val to = prefs.ownerNumber
                     if (to.isNotBlank()) {
@@ -214,10 +248,11 @@ class WatchdogService : Service() {
                         )
                     }
                 } else {
+                    Log.w(TAG, "Anti-Airplane Mode failed; still ON. Diag=${PrivilegedShell.lastDiagnostic}")
                     EventLog.append(
                         this@WatchdogService,
                         "AIRPLANE",
-                        "Mode Pesawat aktif (butuh Root/Shizuku untuk mematikan otomatis)",
+                        "Mode Pesawat gagal dimatikan (${PrivilegedShell.lastDiagnostic.take(90)})",
                     )
                 }
             }

@@ -1,14 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="44dp"
     android:height="44dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
-    <!-- Clean GuardDroid shield + pin emblem for Home hero -->
+    <!-- Minimalist GuardDroid "G" radar emblem matching the app launcher icon -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37.1,14.8 A16,16 0 1,0 40,24 L31.5,24"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
     <path
         android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M24,4 L39,10 L39,23.5 C39,33.5 32.8,41.2 24,44.5 C15.2,41.2 9,33.5 9,23.5 L9,10 Z M24,13.5 C19.5,13.5 16,17 16,21.5 C16,27.5 24,35.5 24,35.5 C24,35.5 32,27.5 32,21.5 C32,17 28.5,13.5 24,13.5 Z" />
-    <path
-        android:fillColor="#E5A93B"
-        android:pathData="M24,18.2 A3.3,3.3 0 1,0 24,24.8 A3.3,3.3 0 1,0 24,18.2 Z" />
+        android:pathData="M24,20 A4,4 0 1,0 24,28 A4,4 0 1,0 24,20 Z" />
 </vector>

@@ -138,7 +138,8 @@ object PrivilegedShell {
 
     private const val CMD_AIRPLANE_OFF =
         "cmd connectivity airplane-mode disable 2>/dev/null; " +
-            "settings put global airplane_mode_on 0 2>/dev/null"
+            "settings put global airplane_mode_on 0 2>/dev/null; " +
+            "( [ \"\$(id -u)\" = \"0\" ] && am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false 2>/dev/null || true )"
 
     private const val CMD_POWER_WAKE =
         "cmd power set-mode 0 2>/dev/null; " +

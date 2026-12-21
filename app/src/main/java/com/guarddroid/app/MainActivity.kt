@@ -219,6 +219,21 @@ class MainActivity : AppCompatActivity() {
             b.layoutPin.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (!isChecked) b.layoutPin.error = null
         }
+        // Apply critical background toggles immediately so users don't have to remember to tap Save before testing!
+        b.switchAntiAirplane.setOnCheckedChangeListener { _, isChecked ->
+            if (prefs.antiAirplaneMode != isChecked) {
+                prefs.antiAirplaneMode = isChecked
+                WatchdogService.sync(this)
+                refreshAll()
+            }
+        }
+        b.switchBgGuard.setOnCheckedChangeListener { _, isChecked ->
+            if (prefs.backgroundGuardEnabled != isChecked) {
+                prefs.backgroundGuardEnabled = isChecked
+                WatchdogService.sync(this)
+                refreshAll()
+            }
+        }
         b.rowAdvancedToggle.setOnClickListener {
             advancedExpanded = !advancedExpanded
             b.panelAdvanced.visibility = if (advancedExpanded) View.VISIBLE else View.GONE

@@ -123,7 +123,7 @@ Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
 
 ## 1. Cara Instalasi APK di HP
 
-File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.9.2.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.9.2.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.9.3.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.9.3.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
 
 ### Opsi A: Cara Paling Mudah 1-Klik lewat PC Windows (Disarankan!)
 Cara ini otomatis memasang APK, membuka blokir izin Android 13–16, memberikan izin permanen `WRITE_SECURE_SETTINGS`, dan menyalakan Shizuku mode USB agar **tetap hidup walau Wi-Fi dimatikan**:
