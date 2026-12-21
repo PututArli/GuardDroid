@@ -86,6 +86,21 @@ object Locator {
 
         val exact = withTimeoutOrNull(waitWindowMs) {
             suspendCancellableCoroutine<Location?> { cont ->
+                var fusedCb: LocationCallback? = null
+                var lmRegistered = false
+                lateinit var lmListener: LocationListener
+
+                fun cleanup() {
+                    fusedCb?.let {
+                        fusedCb = null
+                        runCatching { client?.removeLocationUpdates(it) }
+                    }
+                    if (lmRegistered) {
+                        lmRegistered = false
+                        runCatching { lm?.removeUpdates(lmListener) }
+                    }
+                }
+
                 fun consider(loc: Location) {
                     if (requireFreshAfterMs > 0L && loc.time > 0L && loc.time < requireFreshAfterMs) {
                         return
@@ -97,11 +112,11 @@ object Locator {
                     val elapsed = System.currentTimeMillis() - startedAt
                     val threshold = if (elapsed >= RELAX_AFTER_MS) RELAXED_ACCURACY_M else TARGET_ACCURACY_M
                     if (b != null && b.accuracy <= threshold && cont.isActive) {
+                        cleanup()
                         cont.resume(b)
                     }
                 }
 
-                var fusedCb: LocationCallback? = null
                 if (client != null) {
                     val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
                         .setMinUpdateIntervalMillis(500L)
@@ -123,7 +138,7 @@ object Locator {
 
                 // Parallel native LocationManager listener (GPS + Network) so freshly
                 // enabled GPS via Root produces a live fix even if Play Services lags.
-                val lmListener = object : LocationListener {
+                lmListener = object : LocationListener {
                     override fun onLocationChanged(location: Location) {
                         consider(location)
                     }
@@ -132,7 +147,6 @@ object Locator {
                     override fun onProviderEnabled(provider: String) {}
                     override fun onProviderDisabled(provider: String) {}
                 }
-                var lmRegistered = false
                 if (lm != null) {
                     val providers = listOf(
                         LocationManager.GPS_PROVIDER,
@@ -149,16 +163,12 @@ object Locator {
                 }
 
                 if (fusedCb == null && !lmRegistered && cont.isActive) {
+                    cleanup()
                     cont.resume(null)
                     return@suspendCancellableCoroutine
                 }
 
-                cont.invokeOnCancellation {
-                    fusedCb?.let { runCatching { client?.removeLocationUpdates(it) } }
-                    if (lmRegistered) {
-                        runCatching { lm?.removeUpdates(lmListener) }
-                    }
-                }
+                cont.invokeOnCancellation { cleanup() }
             }
         }
         if (exact != null) return exact

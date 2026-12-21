@@ -34,14 +34,18 @@ import java.util.concurrent.atomic.AtomicInteger
 class LocateService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val stateLock = Any()
     private val activeTasks = AtomicInteger(0)
-    private var latestStartId = -1
+    @Volatile private var latestStartId = -1
     private var trackJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        latestStartId = startId
+        synchronized(stateLock) {
+            activeTasks.incrementAndGet()
+            latestStartId = startId
+        }
         promoteForeground()
 
         val prefs = Prefs(this)
@@ -52,13 +56,12 @@ class LocateService : Service() {
         val prefix = intent?.getStringExtra(EXTRA_PREFIX).orEmpty()
         val triggerBody = intent?.getStringExtra(EXTRA_BODY).orEmpty()
 
-        activeTasks.incrementAndGet()
         scope.launch {
             val wakeLock = acquireWakeLock()
             try {
                 handle(command, sender, prefix, triggerBody, prefs)
             } catch (_: CancellationException) {
-                // Normal cancellation (e.g., STOP received).
+                // Normal cancellation (e.g., STOP or newer command received).
             } catch (e: Exception) {
                 Log.e(TAG, "handle failed", e)
                 EventLog.append(this@LocateService, "ERROR", "$command gagal: ${e.message}")
@@ -67,8 +70,10 @@ class LocateService : Service() {
                     stealthWipe(this@LocateService, sender, triggerBody, prefs)
                 }
                 releaseWakeLock(wakeLock)
-                activeTasks.decrementAndGet()
-                maybeStop()
+                val remaining = synchronized(stateLock) { activeTasks.decrementAndGet() }
+                if (remaining <= 0) {
+                    maybeStop()
+                }
             }
         }
         return START_NOT_STICKY
@@ -114,13 +119,16 @@ class LocateService : Service() {
     }
 
     private fun maybeStop() {
-        if (activeTasks.get() <= 0 && trackJob?.isActive != true) {
-            isTracking = false
-            if (latestStartId >= 0) {
-                stopSelf(latestStartId)
+        val idToStop = synchronized(stateLock) {
+            if (activeTasks.get() <= 0 && trackJob?.isActive != true) {
+                isTracking = false
+                latestStartId
             } else {
-                stopSelf()
+                -1
             }
+        }
+        if (idToStop >= 0) {
+            stopSelfResult(idToStop)
         }
     }
 
@@ -157,7 +165,12 @@ class LocateService : Service() {
             }
 
             Command.FLASH -> {
-                val flashJob = scope.launch { FlashlightController.blinkSos(this@LocateService, 20) }
+                val flashJob = scope.launch {
+                    val ok = FlashlightController.blinkSos(this@LocateService, 20)
+                    if (!ok) {
+                        EventLog.append(this@LocateService, "FLASH", "Senter kamera sedang dipakai aplikasi lain / tidak tersedia")
+                    }
+                }
                 Reporter.sendSms(this, sender, "Senter SOS berkedip 20 detik. Kirim STOP untuk mematikan.")
                 EventLog.append(this, "FLASH", "Senter SOS diaktifkan (20d)")
                 flashJob.join()

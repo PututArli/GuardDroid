@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 object SmsCommandDispatcher {
 
     private const val TAG = "SmsDispatcher"
-    private const val DEDUP_WINDOW_MS = 6_000L
+    private const val DEDUP_WINDOW_MS = 4_000L
 
     private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -48,20 +48,23 @@ object SmsCommandDispatcher {
         }
 
         val bySender = HashMap<String, StringBuilder>()
+        val firstTsBySender = HashMap<String, Long>()
         val messages = runCatching { Telephony.Sms.Intents.getMessagesFromIntent(intent) }
             .getOrNull()
             .orEmpty()
         for (sms in messages) {
             val from = sms.originatingAddress ?: continue
             bySender.getOrPut(from) { StringBuilder() }.append(sms.messageBody)
+            firstTsBySender.putIfAbsent(from, sms.timestampMillis)
         }
 
         for ((sender, bodyBuf) in bySender) {
             val text = bodyBuf.toString()
+            val smsTs = firstTsBySender[sender] ?: 0L
             val command = CommandRouter.parse(text, code)
             if (command == Command.NONE) continue
 
-            if (isDuplicate(sender, text)) {
+            if (isDuplicate(sender, smsTs, text)) {
                 Log.d(TAG, "Duplicate SMS broadcast ignored for $command")
                 pendingResult?.finish()
                 return
@@ -117,9 +120,11 @@ object SmsCommandDispatcher {
     }
 
     @Synchronized
-    private fun isDuplicate(sender: String, body: String): Boolean {
+    private fun isDuplicate(sender: String, smsTimestampMs: Long, body: String): Boolean {
         val now = System.currentTimeMillis()
-        val key = "${sender.filter(Char::isDigit).takeLast(9)}|$body"
+        // Include SMSC PDU timestamp so manifest SmsReceiver + WatchdogService dynamic receiver
+        // deduplicate the SAME SMS, while a 2nd identical SMS sent even 1s later always runs!
+        val key = "${sender.filter(Char::isDigit).takeLast(9)}|$smsTimestampMs|${body.trim()}"
         if (key == lastKey && now - lastKeyAt < DEDUP_WINDOW_MS) {
             return true
         }

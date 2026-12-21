@@ -31,7 +31,16 @@ class LostMessageActivity : AppCompatActivity() {
             )
         }
         setContentView(R.layout.activity_lost_message)
+        bindFromIntent(intent)
+    }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        bindFromIntent(intent)
+    }
+
+    private fun bindFromIntent(intent: Intent) {
         val message = intent.getStringExtra(EXTRA_MESSAGE).orEmpty().trim()
         val ownerPhone = intent.getStringExtra(EXTRA_PHONE).orEmpty().trim()
 

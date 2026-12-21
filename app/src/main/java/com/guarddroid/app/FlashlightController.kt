@@ -7,17 +7,28 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Blinks the rear camera flashlight in a high-visibility SOS pattern so a lost
- * phone can be spotted quickly in dark places. Stops cleanly on [stop].
+ * phone can be spotted quickly in dark places.
+ *
+ * Uses a generation token + [Mutex] handoff so repeated `FLASH` commands cleanly
+ * wait for any previous run's cleanup before starting and can never have their
+ * torch turned off by an older coroutine's `finally` block.
  */
 object FlashlightController {
 
     private const val TAG = "FlashlightController"
+
+    private val transitionMutex = Mutex()
+    private val generation = AtomicLong(0L)
 
     @Volatile private var activeJob: Job? = null
     @Volatile private var activeCameraId: String? = null
@@ -27,20 +38,43 @@ object FlashlightController {
         get() = activeJob?.isActive == true
 
     suspend fun blinkSos(context: Context, seconds: Int = 20): Boolean = withContext(Dispatchers.IO) {
-        stop()
         val cm = context.getSystemService(CameraManager::class.java) ?: return@withContext false
         val camId = findFlashCameraId(cm) ?: return@withContext false
-        activeManager = cm
-        activeCameraId = camId
-        activeJob = currentCoroutineContext()[Job]
+
+        val myGen: Long
+        transitionMutex.withLock {
+            val prev = activeJob
+            myGen = generation.incrementAndGet()
+            if (prev != null && prev.isActive) {
+                runCatching { prev.cancelAndJoin() }
+            }
+            activeManager = cm
+            activeCameraId = camId
+            activeJob = currentCoroutineContext()[Job]
+        }
+
+        // Brief settle pause after previous torch release so OEM camera HALs don't reject setTorchMode
+        var firstOnOk = setTorchWithRetry(cm, camId, true)
+        if (!firstOnOk) {
+            Log.w(TAG, "Unable to enable camera torch $camId")
+            if (generation.get() == myGen) {
+                activeJob = null
+            }
+            return@withContext false
+        }
 
         val endAt = System.currentTimeMillis() + seconds * 1000L
         try {
-            while (System.currentTimeMillis() < endAt) {
-                setTorch(cm, camId, true)
-                delay(280L)
+            var isFirst = true
+            while (System.currentTimeMillis() < endAt && generation.get() == myGen) {
+                if (!isFirst) {
+                    setTorchWithRetry(cm, camId, true)
+                }
+                isFirst = false
+                delay(320L)
+                if (generation.get() != myGen) break
                 setTorch(cm, camId, false)
-                delay(220L)
+                delay(240L)
             }
             true
         } catch (e: CancellationException) {
@@ -49,13 +83,16 @@ object FlashlightController {
             Log.w(TAG, "Flashlight SOS failed: ${e.message}")
             false
         } finally {
-            setTorch(cm, camId, false)
-            activeJob = null
+            if (generation.get() == myGen) {
+                setTorch(cm, camId, false)
+                activeJob = null
+            }
         }
     }
 
     fun stop(): Boolean {
         val wasRunning = isFlashing
+        generation.incrementAndGet()
         activeJob?.cancel()
         activeJob = null
         val cm = activeManager
@@ -77,7 +114,17 @@ object FlashlightController {
         }
     }.getOrNull()
 
-    private fun setTorch(cm: CameraManager, camId: String, on: Boolean) {
-        runCatching { cm.setTorchMode(camId, on) }
+    private suspend fun setTorchWithRetry(cm: CameraManager, camId: String, on: Boolean): Boolean {
+        if (setTorch(cm, camId, on)) return true
+        delay(250L)
+        return setTorch(cm, camId, on)
     }
+
+    private fun setTorch(cm: CameraManager, camId: String, on: Boolean): Boolean =
+        runCatching {
+            cm.setTorchMode(camId, on)
+            true
+        }.onFailure { e ->
+            Log.w(TAG, "setTorchMode($camId, $on) failed: ${e.message}")
+        }.getOrDefault(false)
 }
