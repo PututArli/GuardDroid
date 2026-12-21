@@ -39,6 +39,8 @@ jobs:
           mkdir -p release-out
           cp app/build/outputs/apk/debug/app-debug.apk "release-out/GuardDroid-${TAG}.apk"
           sha256sum "release-out/GuardDroid-${TAG}.apk" > "release-out/GuardDroid-${TAG}.apk.sha256"
+          cp scripts/setup_guarddroid_usb.bat release-out/
+          cp scripts/setup_guarddroid_usb.ps1 release-out/
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -51,17 +53,20 @@ jobs:
 
             Aplikasi anti-pencurian dan pelacak perangkat Android berbasis SMS (tanpa server, tanpa akun).
 
-            ### Fitur Utama
-            - Pelacakan lokasi via SMS (`<kode>`) dengan tautan **Peta** dan **Arah Google Maps** (turn-by-turn).
-            - Tab **Peta & Navigasi** interaktif (mode Motor, Mobil, Jalan Kaki) + pelacakan HP hilang dari tempel SMS balasan.
-            - Pelacakan berkala (`TRACK` / `TRACK STOP`), alarm keras (`RING`), senter SOS (`FLASH`), pesan layar kunci darurat (`MSG`), dan kunci layar jarak jauh (`LOCK`).
-            - Perlindungan saat offline, Mode Pesawat, atau dimatikan (`LocationCache`, `PendingSmsQueue`, `ACTION_SHUTDOWN`, `BOOT_COMPLETED`, fallback ID menara seluler).
-            - Deteksi ganti kartu SIM (`subscriptionId`) dan deteksi 3x salah buka kunci layar (`Intruder Alert`).
-            - Integrasi **Shizuku** dan **Root (Magisk / KernelSU / APatch)** tahan-restart untuk menyalakan kembali GPS, data seluler, Wi-Fi, dan mematikan Mode Pesawat.
+            ### Cara Paling Mudah (1-Klik di Windows PC: Otomatis Pasang GuardDroid + Shizuku + Setting!)
+            1. Unduh `setup_guarddroid_usb.bat` dan `setup_guarddroid_usb.ps1` di bagian Assets di bawah ke folder yang sama.
+            2. Colok HP Anda (USB Debugging aktif) lalu klik dua kali `setup_guarddroid_usb.bat`.
+            3. Skrip otomatis memasang ADB (jika belum ada), GuardDroid terbaru, Shizuku resmi + menjalankan server Shizuku tahan Wi-Fi mati, seluruh izin lintas Android 7–16, hingga konfigurasi kode/kontak/PIN.
 
-            ### Instalasi
-            Unduh `GuardDroid-${{ github.ref_name }}.apk` di bagian Assets di bawah, lalu instal di HP Android 7.0+.
+            ### Fitur Utama
+            - Pelacakan lokasi via SMS (`<kode>`) dengan tautan **Peta** dan **Arah Google Maps** (turn-by-turn) + penyimpan lokasi pasif (`Lokasi tersimpan`).
+            - Tab **Peta & Navigasi** interaktif (mode Motor, Mobil, Jalan Kaki) + pelacakan HP hilang dari tempel SMS balasan.
+            - Kontrol penuh (`WAKE`, `LOC ON/OFF`, `DATA ON/OFF`, `WIFI ON/OFF`, `AIRPLANE OFF`), **Tolak Mode Pesawat otomatis** (`0 ms`), `TRACK`/`TRACK STOP`, `RING`, `FLASH`, `MSG`, `LOCK`.
+            - Integrasi **Shizuku langsung (`newProcess` <50 ms)**, **Root (Magisk / KernelSU / APatch)**, dan izin permanen `WRITE_SECURE_SETTINGS`.
+
             Panduan lengkap tersedia di [README.md](https://github.com/PututArli/GuardDroid#readme).
           files: |
             release-out/GuardDroid-${{ github.ref_name }}.apk
             release-out/GuardDroid-${{ github.ref_name }}.apk.sha256
+            release-out/setup_guarddroid_usb.bat
+            release-out/setup_guarddroid_usb.ps1

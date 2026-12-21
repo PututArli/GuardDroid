@@ -123,27 +123,34 @@ Jika HP utama Anda **sudah di-root**, Anda **tidak wajib menginstal Shizuku**:
 
 ## 1. Cara Instalasi APK di HP
 
-File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v1.9.3.apk`), atau dari hasil build lokal di `dist/GuardDroid-v1.9.3.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
+File APK siap instal dapat diunduh langsung dari halaman **[GitHub Releases GuardDroid](https://github.com/PututArli/GuardDroid/releases)** (`GuardDroid-v2.0.apk`), atau dari hasil build lokal di `dist/GuardDroid-v2.0.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
 
-### Opsi A: Cara Paling Mudah 1-Klik lewat PC Windows (Disarankan!)
-Cara ini otomatis memasang APK, membuka blokir izin Android 13–16, memberikan izin permanen `WRITE_SECURE_SETTINGS`, dan menyalakan Shizuku mode USB agar **tetap hidup walau Wi-Fi dimatikan**:
+### Opsi A: Installer 1-Klik Otomatis di PC Windows (Tanpa Otak-Atik, Semua Android 7–16!)
+Skrip **`scripts/setup_guarddroid_usb.bat`** (juga tersedia langsung di halaman Releases bersama `setup_guarddroid_usb.ps1`) melakukan **seluruh instalasi dan konfigurasi otomatis**:
+- Otomatis mencari atau mengunduh **ADB Platform-Tools** resmi Google jika PC belum punya ADB.
+- Otomatis memasang **GuardDroid terbaru** (dari folder `dist\` atau otomatis unduh dari GitHub Releases).
+- Otomatis mengunduh, memasang **Shizuku resmi**, dan **langsung menyalakan server Shizuku mode USB (tahan Wi-Fi mati!)** tanpa perlu membuka Shizuku manual.
+- Otomatis memberikan seluruh izin sistem sesuai versi Android (API 24 sampai API 36), termasuk `ACCESS_RESTRICTED_SETTINGS`, lokasi sepanjang waktu, bebas hemat baterai, dan izin permanen `WRITE_SECURE_SETTINGS`.
+- Menanyakan konfigurasi cepat (Kode rahasia SMS, Kontak darurat, PIN darurat, Tolak Mode Pesawat otomatis) lalu langsung menerapkannya ke GuardDroid.
+
+Langkah pakai:
 1. Di HP, aktifkan **Opsi Pengembang > USB Debugging** *(khusus Xiaomi/Redmi/POCO: aktifkan juga **USB Debugging (Setelan Keamanan)**)*.
 2. Buka kunci layar HP dan colokkan ke PC pakai kabel data USB (pilih mode **Transfer File / MTP**).
-3. Klik dua kali file **`scripts/setup_guarddroid_usb.bat`** (tidak perlu *Run as Administrator*).
+3. Klik dua kali file **`scripts/setup_guarddroid_usb.bat`**.
 4. Saat pop-up **"Izinkan proses debug USB?"** muncul di layar HP, centang **Selalu izinkan** lalu ketuk **Izinkan**.
-5. Tunggu hingga muncul tulisan **SELESAI!**, lalu cabut kabel USB.
+5. Jawab pertanyaan konfigurasi singkat (atau tekan Enter untuk atur nanti di HP), lalu tunggu hingga muncul ringkasan **VERIFIKASI OK** dan cabut kabel USB.
 
 *(Jika pop-up izin USB tidak muncul dan muncul status `UNAUTHORIZED`: di HP buka Opsi Pengembang > ketuk **Cabut otorisasi proses debug USB**, matikan lalu nyalakan lagi USB Debugging, lalu cabut-colok kabel.)*
 
 ### Opsi B: Instal Langsung di HP (Tanpa PC)
-1. Unduh file `GuardDroid-v1.9.1.apk` dari halaman Releases (atau salin ke penyimpanan HP).
+1. Unduh file `GuardDroid-v2.0.apk` dari halaman Releases (atau salin ke penyimpanan HP).
 2. Buka file tersebut melalui File Manager di HP.
 3. Jika diminta, aktifkan izin **Instal aplikasi tidak dikenal (Install unknown apps)** untuk File Manager, lalu ketuk **Instal**.
 4. Jika Google Play Protect menampilkan peringatan aplikasi tidak dikenal, ketuk **Detail selengkapnya > Tetap instal**.
 
 ### Opsi C: Instal Manual lewat CMD / ADB
 ```powershell
-adb install -r "dist\GuardDroid-v1.9.1.apk"
+adb install -r "dist\GuardDroid-v2.0.apk"
 ```
 
 ---

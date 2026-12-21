@@ -47,6 +47,7 @@ object EventLog {
             "QUEUED" -> "Menunggu sinyal seluler"
             "DENIED" -> "Percobaan perintah ditolak"
             "CONFIG" -> "Pengaturan diperbarui"
+            "PROVISION" -> "Setup otomatis USB"
             "ADMIN" -> "Proteksi anti-hapus"
             "SHIZUKU" -> "Pemulihan lanjutan"
             "SIM_INIT", "SIM_SYNC" -> "Kartu SIM terdaftar"
