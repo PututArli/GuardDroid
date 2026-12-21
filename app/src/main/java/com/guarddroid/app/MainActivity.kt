@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var lastPermLabel = ""
     private var alarmTestJob: Job? = null
     private var advancedExpanded = false
+    private var seenProvisionAt = 0L
 
     // Live Map & Turn-by-Turn Navigation state
     private var googleMap: GoogleMap? = null
@@ -157,6 +158,7 @@ class MainActivity : AppCompatActivity() {
         applySystemInsets()
         setupBottomNavigation()
         populateSettingsFields()
+        seenProvisionAt = prefs.lastProvisionAt
 
         if (SimMonitor.ensureBaseline(this, prefs)) {
             EventLog.append(this, "SIM_INIT", "Kartu SIM utama direkam")
@@ -255,6 +257,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (prefs.lastProvisionAt != seenProvisionAt) {
+            seenProvisionAt = prefs.lastProvisionAt
+            populateSettingsFields()
+        }
         if (SimMonitor.ensureBaseline(this, prefs)) {
             EventLog.append(this, "SIM_INIT", "Kartu SIM utama diperbarui")
         }

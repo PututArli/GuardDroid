@@ -1,5 +1,6 @@
 package com.guarddroid.app
 
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -55,13 +56,19 @@ class SetupProvisionReceiver : BroadcastReceiver() {
         prefs.autoEnableLocation = true
         prefs.autoEnableData = true
         prefs.autoEnableWifi = true
+        prefs.lastProvisionAt = System.currentTimeMillis()
 
         SimMonitor.ensureBaseline(appCtx, prefs)
         Locator.fastLastKnown(appCtx)?.let { LocationCache.save(appCtx, it) }
         WatchdogService.sync(appCtx)
 
         EventLog.append(appCtx, "PROVISION", "Konfigurasi otomatis diterapkan via USB Setup")
-        Log.i(TAG, "Provisioning complete; codeReady=${prefs.secretCode.length >= CommandRouter.MIN_CODE_LEN}")
+        val summary = "PROVISION_OK|code=${prefs.secretCode}|contacts=${prefs.trustedList().size}|pin=${prefs.pinEnabled}|anti_airplane=${prefs.antiAirplaneMode}"
+        Log.i(TAG, summary)
+        runCatching {
+            resultCode = Activity.RESULT_OK
+            resultData = summary
+        }
     }
 
     companion object {

@@ -146,4 +146,9 @@ class Prefs(context: Context) {
     var lastSimAlertAt: Long
         get() = sp.getLong("last_sim_alert_at", 0L)
         set(v) = sp.edit().putLong("last_sim_alert_at", v).apply()
+
+    /** Timestamp updated whenever USB SetupProvisionReceiver applies settings externally. */
+    var lastProvisionAt: Long
+        get() = sp.getLong("last_provision_at", 0L)
+        set(v) = sp.edit().putLong("last_provision_at", v).apply()
 }
